@@ -8,7 +8,7 @@ function required(name: string): string {
   return v;
 }
 
-const apiRoot = path.resolve(__dirname, "..");
+const apiRoot = path.resolve(__dirname, "../..");
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
@@ -22,8 +22,9 @@ export const config = {
   extractScript: path.resolve(apiRoot, process.env.EXTRACT_SCRIPT ?? "../scanner/extract.py"),
   storageDir: path.resolve(apiRoot, process.env.STORAGE_DIR ?? "../storage"),
   repoRoot: path.resolve(apiRoot, ".."),
-  // Ai được upload: CHƯA CHỐT (chờ ý kiến GVHD) -> cấu hình, mặc định sinh viên + khoa
-  uploadRoles: (process.env.UPLOAD_ROLES ?? "STUDENT,STAFF").split(",").map((s) => s.trim()),
+  // Ai được upload: đã chốt với GVHD (2026-12-03) sinh viên tự nộp M02/M03 của mình.
+  // Thêm STAFF vào UPLOAD_ROLES nếu sau này cần khoa upload hộ.
+  uploadRoles: (process.env.UPLOAD_ROLES ?? "STUDENT").split(",").map((s) => s.trim()),
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB ?? 30),
   scanTimeoutMs: Number(process.env.SCAN_TIMEOUT_S ?? 300) * 1000,
 };

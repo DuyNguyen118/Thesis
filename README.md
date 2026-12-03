@@ -7,8 +7,7 @@ Hệ thống đọc tự động bản scan PDF của hai biểu mẫu thực t�
 
 Máy tìm ô và bảng, nhận ô nào được đánh dấu, ghép vào đúng câu hỏi, gắn cờ những chỗ không chắc, và cắt ảnh con dấu công ty + chữ ký người đánh giá. Chữ viết tay (tên, điểm, nhận xét) **không** OCR.
 
-**Kết quả hiện tại** (28 tài liệu có đáp án, 2026-11-28): nhận đúng loại biểu mẫu 28/28; câu/hàng đúng **369/378 (97.6%)**; 9 câu sai **đều được gắn cờ** cần xem lại (0 câu sai lọt qua). Chi tiết: [docs/REPORT.md](docs/REPORT.md) mục 9.
-
+**Kết quả hiện tại** (28 tài liệu có đáp án, 2026-11-28): nhận đúng loại biểu mẫu 28/28; câu/hàng đúng **369/378 (97.6%)**; 9 câu sai **đều được gắn cờ** cần xem lại (0 câu sai lọt qua).
 ---
 
 ## Mục lục
@@ -32,7 +31,7 @@ Máy tìm ô và bảng, nhận ô nào được đánh dấu, ghép vào đúng
                                                                                           (OpenCV + Tesseract + CNN)
 ```
 
-Bộ quét Python (3 tầng, chi tiết ở [docs/REPORT.md](docs/REPORT.md) mục 2):
+Bộ quét Python (3 tầng):
 
 1. **Định vị hình học** (OpenCV + Tesseract): render 300 DPI, chỉnh nghiêng, tự học mẫu ô từ chính tài liệu, tìm bảng bằng hình thái học, OCR nhãn.
 2. **Nhận dấu**: luật đo mực quyết định; CNN nhỏ (~80k tham số, CPU) chỉ *cứu* dấu luật bỏ sót.
@@ -61,9 +60,20 @@ Thesis/
 ├── forms/                    # Mô tả biểu mẫu M02.json, M03.json (dùng chung scanner + api)
 ├── api/                      # Backend Express + TypeScript + Prisma 7
 │   ├── prisma/               #   schema.prisma, migrations/
-│   └── src/                  #   server.ts + routes/ controllers/ services/ middleware/ scripts/ utils/
+│   └── src/
+│       ├── server.ts         #   điểm vào: listen + quét tiếp bản nộp dở
+│       ├── app.ts            #   ứng dụng Express: middleware chung -> /api -> 404 -> xử lý lỗi
+│       ├── config/           #   index.ts (biến môi trường), database.ts (PrismaClient)
+│       ├── routes/           #   index.ts gom /health, /auth, /submissions
+│       ├── middlewares/      #   auth, upload, validate (zod), error
+│       ├── validators/       #   schema zod cho body
+│       ├── docs/openapi.ts   #   spec OpenAPI → Swagger UI ở /api/docs
+│       ├── controllers/      #   đọc request đã kiểm tra -> gọi service -> response
+│       ├── services/         #   nghiệp vụ, phân quyền, hàng đợi quét (không biết HTTP)
+│       ├── types/, utils/    #   SessionUser, kiểu res.locals; HttpError
+│       └── scripts/seed.ts   #   tài khoản mẫu
 ├── web/                      # Frontend Next.js 16
-├── docs/                     # REPORT.md (báo cáo tiến độ), task.md, AGENT.md
+├── docs/                     # tài liệu làm việc riêng (không commit)
 ├── README.md
 │
 │   (không commit — .gitignore)
@@ -116,15 +126,19 @@ psql -U postgres -h localhost -c "CREATE USER thesis WITH PASSWORD 'thesis' CREA
 
 ### 3.4. Backend `api/`
 
+Làm **đúng thứ tự**: phải có `.env` trước `npm install`, vì `postinstall` chạy `prisma generate` và `prisma7.config.ts` cần `DATABASE_URL`.
+
 ```bash
 cd api
-npm install
-cp .env.example .env                 # rồi sửa DATABASE_URL và JWT_SECRET
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # chuỗi cho JWT_SECRET
-npm run db:migrate                   # tạo bảng + sinh Prisma Client
-npm run db:seed                      # 3 tài khoản mẫu, mật khẩu Thesis@123
-npm run dev                          # http://localhost:4000 ; kiểm tra: curl localhost:4000/api/health
+cp .env.example .env                 # 1. tạo .env, sửa DATABASE_URL và JWT_SECRET
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   #    chuỗi cho JWT_SECRET
+npm install                          # 2. cài gói + tự sinh Prisma Client (postinstall)
+npm run db:migrate                   # 3. tạo bảng (DB mới); DB đã có bảng: npx prisma migrate status
+npm run db:seed                      # 4. 3 tài khoản mẫu, mật khẩu Thesis@123 (chỉ DB mới)
+npm run dev                          # 5. http://localhost:4000 ; kiểm tra: curl localhost:4000/api/health
 ```
+
+`api/.env` và `api/generated/` không nằm trong git. Mất `.env` thì tạo lại theo bước 1. Mất `generated/` thì chạy `npm run db:generate`, hoặc `npm install` cũng tự sinh lại.
 
 Biến trong `api/.env`:
 
@@ -134,7 +148,7 @@ Biến trong `api/.env`:
 | `JWT_SECRET` | Khóa ký phiên đăng nhập | (bắt buộc) |
 | `PORT`, `WEB_ORIGIN` | Cổng API, địa chỉ web được gọi API | `4000`, `http://localhost:3000` |
 | `PYTHON`, `EXTRACT_SCRIPT`, `STORAGE_DIR` | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../scanner/extract.py`, `../storage` |
-| `UPLOAD_ROLES` | Vai trò được upload (**chưa chốt**: sinh viên hay khoa) | `STUDENT,STAFF` |
+| `UPLOAD_ROLES` | Vai trò được upload (đã chốt: sinh viên tự nộp; thêm `STAFF` nếu cần khoa upload hộ) | `STUDENT` |
 | `MAX_UPLOAD_MB`, `SCAN_TIMEOUT_S` | Giới hạn file, thời gian quét tối đa | `30`, `300` |
 
 Tài khoản mẫu (`npm run db:seed`):
@@ -218,6 +232,8 @@ Câu người điền bỏ trống thật: thêm `"known_blank": ["<câu>"]` ho�
 
 Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `httpOnly`; các route khác cần cookie này.
 
+**Tài liệu API (Swagger):** mở <http://localhost:4000/api/docs> khi `npm run dev`. Bấm **Try it out** ở `POST /auth/login` để đăng nhập, sau đó các request khác tự gửi cookie. Spec OpenAPI thô ở `/api/docs.json` (import được vào Postman). Swagger **tắt khi `NODE_ENV=production`** (trả 404). Spec nằm ở `api/src/docs/openapi.ts`, nên khi thêm hoặc đổi route nhớ sửa cả file này. Body request lấy từ schema zod trong `validators/`.
+
 | Phương thức | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :--- | :--- |
 | GET | `/health` | – | Kiểm tra server + database |
@@ -248,7 +264,9 @@ curl -b /tmp/ck.txt http://localhost:4000/api/submissions/1      # sau ~30 giây
 | :--- | :--- | :--- |
 | Kết quả quét tụt, `output/*_scan.json` không có `cnn_p` | Thiếu `models/marker_cnn.pt` → máy im lặng chỉ dùng luật | `python scanner/train_marker.py --fold -1` |
 | `result.json` có cờ `cnn_unavailable` | Như trên | Như trên |
-| `Cannot find module '../generated/prisma/client'` | Chưa sinh Prisma Client (Prisma 7 không tự sinh sau migrate) | `npx prisma generate` (hoặc dùng `npm run db:migrate`) |
+| `Cannot find module '../generated/prisma/client'` | Chưa sinh Prisma Client (Prisma 7 không tự sinh sau migrate) | `npm run db:generate` (hoặc `npm install`) |
+| `generated\prisma exists and is not empty but doesn't look like a generated Prisma Client` | `api/generated/prisma` chỉ còn sót một phần | Xóa `api/generated/prisma` rồi `npm run db:generate` |
+| `npm install` lỗi ở bước `postinstall` (thiếu `DATABASE_URL`) | Chưa có `api/.env` | Tạo `.env` (mục 3.4 bước 1) rồi `npm install` lại |
 | `permission denied to create database` khi migrate | User `thesis` thiếu quyền `CREATEDB` | `ALTER USER thesis CREATEDB;` |
 | Bản nộp `FAILED` | Python / đường dẫn / PDF hỏng | Xem cột `scan_error` trong bảng `submissions` |
 | Quên mật khẩu `postgres` | | Tạm đổi `scram-sha-256` → `trust` trong `C:\Program Files\PostgreSQL\18\data\pg_hba.conf` (dòng `127.0.0.1` và `::1`), `Restart-Service postgresql-x64-18` (PowerShell admin), `ALTER USER postgres WITH PASSWORD '...'`, rồi **đổi lại** `scram-sha-256` |
@@ -259,6 +277,6 @@ curl -b /tmp/ck.txt http://localhost:4000/api/submissions/1      # sau ~30 giây
 
 ## 7. Tài liệu liên quan
 
-- [docs/REPORT.md](docs/REPORT.md) – báo cáo tiến độ: phương pháp, số liệu theo từng ngày, bảng thông số, đính chính.
+- `docs/REPORT.md` – báo cáo tiến độ: phương pháp, số liệu theo từng ngày, bảng thông số, đính chính (chỉ có ở máy, không commit).
 - `docs/task.md` – lộ trình và danh sách việc theo giai đoạn (chỉ có ở máy, không commit).
 - `docs/AGENT.md` – quy chuẩn kỹ thuật bắt buộc khi sửa code nhận diện (chỉ có ở máy, không commit).

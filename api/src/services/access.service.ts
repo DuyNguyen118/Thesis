@@ -18,7 +18,7 @@ export function canSeeStudent(user: SessionUser, s: { userId: number | null; sup
   return s.supervisorId === user.id;
 }
 
-/** Ai được upload: CHƯA CHỐT (chờ ý kiến GVHD) -> cấu hình UPLOAD_ROLES trong api/.env. */
+/** Ai được upload: mặc định chỉ sinh viên (đã chốt 2026-12-03); đổi bằng UPLOAD_ROLES trong api/.env. */
 export function canUpload(user: SessionUser) {
   return config.uploadRoles.includes(user.role);
 }

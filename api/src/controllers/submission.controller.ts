@@ -1,7 +1,6 @@
-// Controller bản nộp: đọc request (params, body, file), gọi service, trả response.
+// Controller bản nộp: file và body đã được uploadPdf + validateBody kiểm tra; gọi service, trả response.
 import type { Request, Response } from "express";
-import { z } from "zod";
-import { currentUser } from "../middleware/auth.middleware";
+import { currentUser } from "../middlewares/auth.middleware";
 import { queueState } from "../services/scanQueue.service";
 import {
   createSubmission,
@@ -9,21 +8,16 @@ import {
   listSubmissions,
   resolveResultFile,
 } from "../services/submission.service";
-
-const uploadBody = z.object({
-  formType: z.enum(["M02", "M03"]),
-  studentId: z.coerce.number().int().positive().optional(), // bắt buộc khi khoa upload hộ
-});
+import type { UploadBody } from "../validators/submission.validator";
 
 export async function upload(req: Request, res: Response) {
-  if (!req.file) return res.status(400).json({ error: "Cần một file PDF (trường 'file')" });
-  const body = uploadBody.safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: "formType phải là M02 hoặc M03" });
+  const body = req.body as UploadBody;
+  const file = req.file!; // uploadPdf đã bảo đảm có file
   const submission = await createSubmission(currentUser(res), {
-    formType: body.data.formType,
-    studentId: body.data.studentId,
-    originalName: req.file.originalname,
-    pdf: req.file.buffer,
+    formType: body.formType,
+    studentId: body.studentId,
+    originalName: file.originalname,
+    pdf: file.buffer,
   });
   res.status(201).json({ submission });
 }

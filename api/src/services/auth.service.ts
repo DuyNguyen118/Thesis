@@ -2,7 +2,7 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
-import { prisma } from "../db";
+import { prisma } from "../config/database";
 import type { SessionUser } from "../types";
 
 export const SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000;

@@ -3,7 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config";
-import { prisma } from "../db";
+import { prisma } from "../config/database";
 import type { SessionUser } from "../types";
 import { badRequest, forbidden, notFound } from "../utils/httpError";
 import { canSeeStudent, canUpload, studentScope } from "./access.service";

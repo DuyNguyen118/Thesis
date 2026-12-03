@@ -16,7 +16,7 @@ datasource db {
 enum Role {
   STUDENT
   LECTURER // giảng viên hướng dẫn của trường: xem, sửa, duyệt
-  STAFF    // khoa: quản lý sinh viên, có thể upload hộ (chưa chốt ai upload)
+  STAFF    // khoa: quản lý sinh viên; chỉ upload hộ nếu thêm STAFF vào UPLOAD_ROLES
 }
 
 model User {

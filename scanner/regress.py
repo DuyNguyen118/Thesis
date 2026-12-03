@@ -6,9 +6,9 @@ Trả mã lỗi 1 nếu bất kỳ file/cấu hình nào kém hơn baseline:
   - mô phỏng: số dấu bị sót tăng, hoặc số báo nhầm tăng
 
 Chạy:
-    python src/regress.py
-    python src/regress.py --update-baseline     # chỉ khi kết quả tốt hơn và đã kiểm tra bằng mắt
-    python src/regress.py --only sim -j 2
+    python scanner/regress.py
+    python scanner/regress.py --update-baseline     # chỉ khi kết quả tốt hơn và đã kiểm tra bằng mắt
+    python scanner/regress.py --only sim -j 2
 """
 import argparse
 import json

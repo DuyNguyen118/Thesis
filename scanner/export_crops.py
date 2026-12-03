@@ -11,9 +11,9 @@ Mỗi tài liệu ghi vào một thư mục riêng (để chia train/test theo F
 Nhãn: marked (có dấu), empty (trống), not_box (máy tìm ra nhưng đáp án không có ô ở đó).
 
 Chạy (qua scan_form.py):
-    python src/scan_form.py data/samples/Data1.1.pdf --crops data/crops
-    python src/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 7 --crops data/crops
-Sinh cả bộ dữ liệu: python src/make_dataset.py
+    python scanner/scan_form.py data/samples/Data1.1.pdf --crops data/crops
+    python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 7 --crops data/crops
+Sinh cả bộ dữ liệu: python scanner/make_dataset.py
 """
 import csv
 import json

@@ -7,9 +7,9 @@ Seed bắt đầu từ 100 để không trùng ma trận của regress.py.
 Kết quả: data/crops/<doc>/labels.csv + ảnh (xem export_crops.py). Thư mục <doc> = "<mẫu>_sim<seed>" hoặc tên file thật.
 
 Chạy:
-    python src/make_dataset.py                       # 40 seed x 2 mẫu + file thật, ~10-15 phút
-    python src/make_dataset.py --n 5 --only sim      # chạy thử nhanh
-    python src/make_dataset.py --only real           # chỉ cắt lại file thật (sau khi thêm đáp án mới)
+    python scanner/make_dataset.py                       # 40 seed x 2 mẫu + file thật, ~10-15 phút
+    python scanner/make_dataset.py --n 5 --only sim      # chạy thử nhanh
+    python scanner/make_dataset.py --only real           # chỉ cắt lại file thật (sau khi thêm đáp án mới)
 """
 import argparse
 import csv

@@ -1,157 +1,264 @@
-# SỔ TAY HƯỚNG DẪN CÀI ĐẶT & LỆNH THỰC THI (GUIDE.MD)
+# Số hóa biểu mẫu thực tập M02 / M03
 
-Tài liệu này hướng dẫn chi tiết cách thiết lập môi trường, danh mục lệnh chạy và các kịch bản thực thi cho dự án số hóa biểu mẫu khảo sát / đánh giá thực tập (`thesis`).
+Hệ thống đọc tự động bản scan PDF của hai biểu mẫu thực tập và đưa kết quả lên web để giảng viên xem lại:
+
+- **M02 – Internship Evaluation** (4–6 trang): 12 câu chọn một (ô checkbox), bảng Attendance/Punctuality, OVERALL PERFORMANCE.
+- **M03 – Labour Market's Feedback** (2 trang): 12 hàng Likert thang 1–5.
+
+Máy tìm ô và bảng, nhận ô nào được đánh dấu, ghép vào đúng câu hỏi, gắn cờ những chỗ không chắc, và cắt ảnh con dấu công ty + chữ ký người đánh giá. Chữ viết tay (tên, điểm, nhận xét) **không** OCR.
+
+**Kết quả hiện tại** (28 tài liệu có đáp án, 2026-11-28): nhận đúng loại biểu mẫu 28/28; câu/hàng đúng **369/378 (97.6%)**; 9 câu sai **đều được gắn cờ** cần xem lại (0 câu sai lọt qua). Chi tiết: [docs/REPORT.md](docs/REPORT.md) mục 9.
 
 ---
 
-## 1. Yêu Cầu & Thiết Lập Môi Trường
+## Mục lục
 
-### 1.1. Yêu cầu hệ thống
-- **Hệ điều hành**: Windows 10/11 (khuyến nghị chạy lệnh qua terminal **Git Bash** của VS Code/IDE hoặc PowerShell).
-- **Python**: Phiên bản 3.12+ (x64).
-- **Tesseract OCR**: Cài đặt tại `C:\Program Files\Tesseract-OCR\tesseract.exe` (khuyến nghị cài thêm gói ngôn ngữ tiếng Việt `vie`).
+1. [Kiến trúc](#1-kiến-trúc)
+2. [Cấu trúc thư mục](#2-cấu-trúc-thư-mục)
+3. [Cài đặt](#3-cài-đặt)
+4. [Bộ quét Python](#4-bộ-quét-python)
+5. [Backend API](#5-backend-api)
+6. [Xử lý sự cố](#6-xử-lý-sự-cố)
+7. [Tài liệu liên quan](#7-tài-liệu-liên-quan)
 
-### 1.2. Khởi tạo môi trường ảo & Cài đặt gói
+---
+
+## 1. Kiến trúc
+
+```
+ Trình duyệt ──► web/ (Next.js, giao diện) ──HTTP/JSON──► api/ (Express + Prisma) ──► PostgreSQL
+                                                              │
+                                                              └─ hàng đợi, 1 file/lần ─► python scanner/extract.py
+                                                                                          (OpenCV + Tesseract + CNN)
+```
+
+Bộ quét Python (3 tầng, chi tiết ở [docs/REPORT.md](docs/REPORT.md) mục 2):
+
+1. **Định vị hình học** (OpenCV + Tesseract): render 300 DPI, chỉnh nghiêng, tự học mẫu ô từ chính tài liệu, tìm bảng bằng hình thái học, OCR nhãn.
+2. **Nhận dấu**: luật đo mực quyết định; CNN nhỏ (~80k tham số, CPU) chỉ *cứu* dấu luật bỏ sót.
+3. **Ghép câu hỏi** (`forms/*.json` + RapidFuzz): căn chỉnh giữ thứ tự giữa ô tìm được và lựa chọn chuẩn, gắn cờ câu có 0 / ≥ 2 dấu, trang mờ, thiếu ô…
+
+Dữ liệu: câu trả lời từng câu nằm ở bảng `answers` (query / sửa / xuất Excel), kết quả thô của máy giữ nguyên trong `submissions.result` (JSONB) để truy vết.
+
+---
+
+## 2. Cấu trúc thư mục
+
+```text
+Thesis/
+├── scanner/                  # Bộ quét Python
+│   ├── scan_form.py          #   pipeline chính: ô, bảng, dấu (scan_images dùng chung)
+│   ├── detect_layout.py      #   render PDF, nhị phân hóa, tìm ô sạch, đường kẻ
+│   ├── detect_tables.py      #   tách bảng, vẽ dấu giả (mô phỏng)
+│   ├── form_match.py         #   nhận loại biểu mẫu + ghép ô/hàng vào câu hỏi + cờ
+│   ├── extract.py            #   PDF -> result.json + ảnh trang + ảnh con dấu/chữ ký (backend gọi)
+│   ├── evaluate.py, regress.py, check_extract.py   # chấm và kiểm thử
+│   ├── make_truth.py         #   sinh nháp đáp án để người sửa tay
+│   ├── export_crops.py, make_dataset.py, train_marker.py   # dữ liệu + train CNN
+│   ├── common.py, check_env.py
+│   ├── requirements.txt      #   thư viện Python
+│   └── regress_baseline.json #   mốc kết quả cho regress.py
+├── forms/                    # Mô tả biểu mẫu M02.json, M03.json (dùng chung scanner + api)
+├── api/                      # Backend Express + TypeScript + Prisma 7
+│   ├── prisma/               #   schema.prisma, migrations/
+│   └── src/                  #   server.ts + routes/ controllers/ services/ middleware/ scripts/ utils/
+├── web/                      # Frontend Next.js 16
+├── docs/                     # REPORT.md (báo cáo tiến độ), task.md, AGENT.md
+├── README.md
+│
+│   (không commit — .gitignore)
+├── data/                     # samples/*.pdf, truth/*.json, crops/ — chứa thông tin sinh viên
+├── output/                   # *_scan.png, *_scan.json của scan_form.py
+├── models/                   # marker_cnn.pt
+└── storage/                  # file upload + kết quả của web
+```
+
+Mọi lệnh chạy từ **thư mục gốc** `Thesis/` (các lệnh Python mặc định ghi vào `output/` tính từ đây).
+
+---
+
+## 3. Cài đặt
+
+Lệnh viết cho **Git Bash** (terminal của VS Code), chạy tại `c:/dev/Thesis`.
+
+### 3.1. Yêu cầu
+
+| Thành phần | Phiên bản | Ghi chú |
+| :--- | :--- | :--- |
+| Windows | 10 / 11 | |
+| Python | 3.12+ (x64) | |
+| Tesseract OCR | 5.x | Cài tại `C:\Program Files\Tesseract-OCR\`; nên thêm gói tiếng Việt `vie` |
+| Node.js | 22+ | kèm npm |
+| PostgreSQL | 18 | Bản cài native cho Windows (kèm pgAdmin) |
+
+### 3.2. Python
+
 ```bash
-# Trong Git Bash tại thư mục gốc c:/dev/thesis:
 python -m venv .venv
 source .venv/Scripts/activate
-pip install -r requirements.txt
+pip install -r scanner/requirements.txt   # có sẵn bản PyTorch CPU
+export PYTHONIOENCODING=utf-8        # để in tiếng Việt (PowerShell: $env:PYTHONIOENCODING='utf-8')
+python scanner/check_env.py              # in "OK" là sẵn sàng
+ls models/marker_cnn.pt || python scanner/train_marker.py --fold -1   # thiếu mô hình CNN thì train lại (~2-3 phút)
 ```
 
-> **Lưu ý về PyTorch (CPU)**: Trong `requirements.txt` đã cấu hình sẵn bản CPU `torch==2.15.0+cpu`. Nếu cần cài lại thủ công:
-> ```bash
-> pip install torch --index-url https://download.pytorch.org/whl/cpu
-> ```
+### 3.3. PostgreSQL
 
-### 1.3. Kiểm tra môi trường
+Tạo tài khoản và database riêng cho ứng dụng (đăng nhập bằng `postgres` hoặc một superuser):
+
 ```bash
-python src/check_env.py
+psql -U postgres -h localhost -c "CREATE USER thesis WITH PASSWORD 'thesis' CREATEDB;" -c "CREATE DATABASE thesis OWNER thesis;"
 ```
-*Đầu ra in `OpenCV: ...` và `OK` là môi trường đã sẵn sàng.*
 
-### 1.4. Lưu ý về bảng mã UTF-8 trên Windows
-- Khi chạy trên **PowerShell**, bắt buộc khai báo biến môi trường UTF-8 để không bị lỗi ký tự tiếng Việt:
-  ```powershell
-  $env:PYTHONIOENCODING='utf-8'
-  ```
-- Khi chạy trên **Git Bash**:
-  ```bash
-  export PYTHONIOENCODING=utf-8
-  ```
+- `CREATEDB` cần cho `prisma migrate dev` (tạo database tạm để so sánh schema).
+- Git Bash không hiện được ô nhập mật khẩu của `psql` → thêm `winpty` trước lệnh, hoặc `PGPASSWORD=... psql ...`.
+- Xem bảng: `npm run db:studio` (trong `api/`), hoặc pgAdmin → Register Server (`localhost:5432`, database `thesis`).
+
+### 3.4. Backend `api/`
+
+```bash
+cd api
+npm install
+cp .env.example .env                 # rồi sửa DATABASE_URL và JWT_SECRET
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # chuỗi cho JWT_SECRET
+npm run db:migrate                   # tạo bảng + sinh Prisma Client
+npm run db:seed                      # 3 tài khoản mẫu, mật khẩu Thesis@123
+npm run dev                          # http://localhost:4000 ; kiểm tra: curl localhost:4000/api/health
+```
+
+Biến trong `api/.env`:
+
+| Biến | Ý nghĩa | Mặc định |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Kết nối PostgreSQL | |
+| `JWT_SECRET` | Khóa ký phiên đăng nhập | (bắt buộc) |
+| `PORT`, `WEB_ORIGIN` | Cổng API, địa chỉ web được gọi API | `4000`, `http://localhost:3000` |
+| `PYTHON`, `EXTRACT_SCRIPT`, `STORAGE_DIR` | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../scanner/extract.py`, `../storage` |
+| `UPLOAD_ROLES` | Vai trò được upload (**chưa chốt**: sinh viên hay khoa) | `STUDENT,STAFF` |
+| `MAX_UPLOAD_MB`, `SCAN_TIMEOUT_S` | Giới hạn file, thời gian quét tối đa | `30`, `300` |
+
+Tài khoản mẫu (`npm run db:seed`):
+
+| Email | Vai trò |
+| :--- | :--- |
+| `lecturer@test.local` | LECTURER – giảng viên hướng dẫn: xem, sửa, duyệt |
+| `staff@test.local` | STAFF – khoa: thấy mọi sinh viên |
+| `student@test.local` | STUDENT – MSSV `ITITIU00001`, GVHD là `lecturer` |
+
+### 3.5. Frontend `web/`
+
+```bash
+cd web
+npm install
+npm run dev                          # http://localhost:3000
+```
 
 ---
 
-## 2. Bảng Tra Cứu Lệnh Nhanh (Cheat Sheet)
+## 4. Bộ quét Python
 
-| Tác vụ | Lệnh Git Bash | Ghi chú |
-|---|---|---|
-| **Kiểm tra môi trường** | `python src/check_env.py` | Kiểm tra Tesseract, PyMuPDF, OpenCV |
-| **Quét form thật** | `python src/scan_form.py data/samples/Data1.1.pdf` | Xuất ảnh scan và file JSON vào `output/` |
-| **Quét + Mô phỏng** | `python src/scan_form.py data/samples/M02_...pdf --simulate` | Tự vẽ dấu ngẫu nhiên để kiểm tra pipeline |
-| **Kiểm thử hồi quy** | `python src/regress.py` | Chạy 22 kịch bản song song, so với baseline |
-| **Cập nhật baseline** | `python src/regress.py --update-baseline` | Chỉ dùng khi kết quả tốt hơn và đã xác minh |
-| **Chấm 1 file thật** | `python src/evaluate.py output/Data1.1_scan.json` | So kết quả quét với `data/truth/` |
-| **Tạo nháp đáp án** | `python src/make_truth.py output/Data1.1_scan.json` | Sinh nháp vào `data/truth/` để người sửa tay |
-| **Cắt ảnh train (thử)** | `python src/make_dataset.py --n 5 --only sim` | Sinh dữ liệu mô phỏng nhanh |
-| **Cắt toàn bộ ảnh train**| `python src/make_dataset.py` | Chạy 40 seed × 2 mẫu + toàn bộ file thật |
-| **Cắt lại file thật** | `python src/make_dataset.py --only real` | Chạy sau khi có đáp án thật mới |
-| **Train CNN (nhanh)** | `python src/train_marker.py --epochs 3` | Train thử 3 epoch |
-| **Train CNN (chuẩn)** | `python src/train_marker.py` | Train 15 epoch, lưu `models/marker_cnn.pt` |
-
-Thêm 2026-11-15:
+### 4.1. Quét
 
 | Mục đích | Lệnh | Ghi chú |
 | :--- | :--- | :--- |
-| **Quét chỉ bằng luật** | `python src/scan_form.py data/samples/Data9.1.pdf --no-cnn` | Mặc định: luật + CNN cứu dấu (`CNN_RESCUE` = 0.90) |
-| **Đánh giá chéo CNN** | `python src/train_marker.py --fold 0 --out <thư mục tạm>` rồi `--fold 1` | Học mô phỏng + 1/2 số sinh viên, test nửa còn lại. Dùng `--out` để không ghi đè `models/marker_cnn.pt` |
-| **Train CNN dùng thật** | `python src/train_marker.py --fold -1` | Học mô phỏng + mọi file thật, lưu `models/marker_cnn.pt` |
-| **Quét lại toàn bộ để xem ảnh** | `ls data/samples/*.pdf \| xargs -P 4 -I{} python src/scan_form.py "{}"` | Sau mỗi thay đổi; `regress.py` không cập nhật `output/` |
-| **Trang cần xem lại** | xem `needs_review` trong `output/<file>_scan.json` | Ảnh trang đó có băng cam "NEEDS REVIEW" |
+| Quét 1 file, xem ảnh | `python scanner/scan_form.py data/samples/Data1.1.pdf` | Ghi `output/<file>_p<n>_scan.png` + `output/<file>_scan.json` |
+| Chỉ dùng luật | `... scan_form.py <pdf> --no-cnn` | Mặc định: luật + CNN cứu dấu (`CNN_RESCUE` = 0.90) |
+| Quét cho web | `python scanner/extract.py <pdf> --out storage/test/X --form M02` | `result.json`, `pages/p<n>.jpg`, `crops/*.png`; mã thoát 0 / 2 lỗi đầu vào / 3 không nhận ra biểu mẫu |
+| Quét lại toàn bộ (có tiến độ) | `ls data/samples/*.pdf \| xargs -P 2 -I{} sh -c 'python scanner/scan_form.py "{}" > /dev/null && echo "xong {}"'` | Chạy sau mỗi thay đổi nhận diện; kiểm `models/marker_cnn.pt` trước |
+
+Ảnh `*_scan.png`: ô xanh = trống, ô đỏ = có dấu, viền cam `?` = sát ngưỡng, băng cam "NEEDS REVIEW" = trang mờ/nhạt.
+
+### 4.2. Mô phỏng (kiểm tra độ bền)
+
+Tự vẽ dấu giả lên biểu mẫu trắng rồi kiểm tra máy đọc lại đúng không:
+
+```bash
+python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate
+python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 7 --overshoot 0.3 --rotate 1.5   # dấu tràn viền, xoay 1.5°
+python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 3 --mixed                       # trộn ô nhỏ viền mảnh
+```
+
+Tùy chọn thêm: `--styles cross,tick,circle,fill,dash`, `--light 0.3` (mực nhạt).
+
+### 4.3. Kiểm thử và chấm điểm
+
+| Mục đích | Lệnh | Ghi chú |
+| :--- | :--- | :--- |
+| **Kiểm thử hồi quy** | `python scanner/regress.py` | 46 lượt (28 tài liệu thật + 18 mô phỏng), ~6 phút; báo "KÉM HƠN" nếu tụt so với `scanner/regress_baseline.json`. **Bắt buộc** trước/sau khi sửa nhận diện |
+| Nâng mốc | `python scanner/regress.py --update-baseline` | Chỉ khi mọi lượt `ok` và đã kiểm tra bằng ảnh |
+| Chấm ô/dấu | `python scanner/evaluate.py` | So `output/*_scan.json` với `data/truth/` |
+| Chấm câu trả lời | `python scanner/check_extract.py -v` | Quan trọng nhất: dòng **SAI KHÔNG CỜ** phải là 0 |
+| Soát file đáp án | `python scanner/check_extract.py --audit` | Mỗi câu đúng 1 dấu, đủ ô, nhãn không rác |
+
+Thứ tự khi đánh giá lại: `--audit` → kiểm `models/marker_cnn.pt` → quét lại toàn bộ → `check_extract.py -v` → `regress.py`.
+
+### 4.4. Thêm tài liệu có đáp án mới
+
+```bash
+python scanner/scan_form.py data/samples/TenFile.pdf
+python scanner/make_truth.py output/TenFile_scan.json     # sinh nháp data/truth/TenFile.json
+# xem output/TenFile_p*_scan.png, sửa chỗ máy sai trong file đáp án, đặt "verified": true
+python scanner/check_extract.py --audit
+python scanner/evaluate.py output/TenFile_scan.json
+```
+
+Câu người điền bỏ trống thật: thêm `"known_blank": ["<câu>"]` hoặc `["<câu>.<hàng>"]` vào file đáp án.
+
+### 4.5. CNN phân loại dấu
+
+| Mục đích | Lệnh | Ghi chú |
+| :--- | :--- | :--- |
+| Sinh ảnh cắt 64×64 | `python scanner/make_dataset.py` | 40 seed × 2 mẫu + mọi file thật, ~10-12 phút; `--only real` sau khi sửa đáp án |
+| Train mô hình dùng thật | `python scanner/train_marker.py --fold -1` | Học mô phỏng + mọi file thật → `models/marker_cnn.pt` |
+| Đánh giá chéo | `python scanner/train_marker.py --fold 0 --out <thư mục tạm>` rồi `--fold 1` | Chia theo sinh viên; `--out` để không ghi đè mô hình |
 
 ---
 
-## 3. Hướng Dẫn Chi Tiết Từng Luồng Thực Thi
+## 5. Backend API
 
-### 3.1. Quét biểu mẫu đơn lẻ (`scan_form.py`)
+Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `httpOnly`; các route khác cần cookie này.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+| :--- | :--- | :--- | :--- |
+| GET | `/health` | – | Kiểm tra server + database |
+| POST | `/auth/login` | – | `{email, password}` → cookie phiên (8 giờ) |
+| POST | `/auth/logout` | – | Xóa cookie |
+| GET | `/auth/me` | đăng nhập | Người dùng hiện tại |
+| POST | `/submissions` | `UPLOAD_ROLES` | Upload multipart: `file` (PDF), `formType` (M02/M03), `studentId` (khi khoa upload hộ) → vào hàng đợi quét |
+| GET | `/submissions` | đăng nhập | Danh sách bản nộp được xem |
+| GET | `/submissions/:id` | đăng nhập | Chi tiết + câu trả lời + `result` |
+| GET | `/submissions/:id/files/pages/p1.jpg` | đăng nhập | Ảnh trang; `.../files/crops/company_seal.png`, `evaluator_signature.png` |
+| GET | `/submissions/queue` | đăng nhập | Trạng thái hàng đợi |
+
+Phạm vi xem: sinh viên – bài của mình; giảng viên – sinh viên mình hướng dẫn; khoa – tất cả.
+
+Thử bằng `curl`:
+
 ```bash
-# Quét bản scan thực tế 6 trang (CamScanner)
-python src/scan_form.py data/samples/Data1.1.pdf
-
-# Quét bản scan thực tế 2 trang (CamScanner)
-python src/scan_form.py data/samples/Data1.2.pdf
-
-# Quét mẫu chuẩn M02 (5 trang điện tử)
-python src/scan_form.py data/samples/M02_Intern-evaluation-template.pdf
-
-# Tùy chọn đường dẫn xuất kết quả khác output/
-python src/scan_form.py data/samples/Data1.1.pdf --out my_output
-```
-*Kết quả xuất ra gồm ảnh trực quan hóa `output/<stem>_p<trang>_scan.png` và dữ liệu nhận diện `output/<stem>_scan.json`.*
-
-### 3.2. Chế độ mô phỏng (`--simulate`)
-Dùng để kiểm thử sức chịu đựng của thuật toán với các kịch bản khó (dấu to tràn viền, ảnh scan bị nghiêng, ô nhỏ viền mảnh):
-```bash
-# Vẽ dấu giả cơ bản
-python src/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate
-
-# Mô phỏng dấu tràn ra ngoài viền ô (k=1.7) và xoay nghiêng 1.5 độ
-python src/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 7 --overshoot 0.3 --rotate 1.5
-
-# Mô phỏng trộn lẫn ô nhỏ viền mảnh 1px (như Word in)
-python src/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 3 --mixed
+curl -c /tmp/ck.txt -H "Content-Type: application/json" -d '{"email":"student@test.local","password":"Thesis@123"}' http://localhost:4000/api/auth/login
+curl -b /tmp/ck.txt -F "formType=M02" -F "file=@data/samples/Data1.1.pdf" http://localhost:4000/api/submissions
+curl -b /tmp/ck.txt http://localhost:4000/api/submissions/1      # sau ~30 giây: scanStatus DONE
 ```
 
-### 3.3. Kiểm thử hồi quy tự động (`regress.py`)
-Mỗi lần sửa đổi thuật toán hoặc tham số, **bắt buộc chạy script này** để đảm bảo không làm giảm độ chính xác:
-```bash
-# Chạy toàn bộ (4 file thật + 18 kịch bản mô phỏng song song)
-python src/regress.py
+---
 
-# Chỉ chạy các file thật
-python src/regress.py --only real
+## 6. Xử lý sự cố
 
-# Chỉ chạy mô phỏng với 2 tiến trình
-python src/regress.py --only sim -j 2
+| Triệu chứng | Nguyên nhân | Cách xử lý |
+| :--- | :--- | :--- |
+| Kết quả quét tụt, `output/*_scan.json` không có `cnn_p` | Thiếu `models/marker_cnn.pt` → máy im lặng chỉ dùng luật | `python scanner/train_marker.py --fold -1` |
+| `result.json` có cờ `cnn_unavailable` | Như trên | Như trên |
+| `Cannot find module '../generated/prisma/client'` | Chưa sinh Prisma Client (Prisma 7 không tự sinh sau migrate) | `npx prisma generate` (hoặc dùng `npm run db:migrate`) |
+| `permission denied to create database` khi migrate | User `thesis` thiếu quyền `CREATEDB` | `ALTER USER thesis CREATEDB;` |
+| Bản nộp `FAILED` | Python / đường dẫn / PDF hỏng | Xem cột `scan_error` trong bảng `submissions` |
+| Quên mật khẩu `postgres` | | Tạm đổi `scram-sha-256` → `trust` trong `C:\Program Files\PostgreSQL\18\data\pg_hba.conf` (dòng `127.0.0.1` và `::1`), `Restart-Service postgresql-x64-18` (PowerShell admin), `ALTER USER postgres WITH PASSWORD '...'`, rồi **đổi lại** `scram-sha-256` |
+| Lỗi tiếng Việt khi in | Thiếu UTF-8 | `export PYTHONIOENCODING=utf-8` |
+| `node_modules` vẫn hiện màu xanh trong VS Code | VS Code chưa cập nhật, hoặc đã `git add` trước | `git check-ignore -v api/node_modules`; nếu đã add: `git rm -r --cached api/node_modules` |
 
-# Giữ lại thư mục tạm để xem ảnh khi có lỗi
-python src/regress.py --keep
-```
+---
 
-### 3.4. Sinh dữ liệu & Huấn luyện bộ phân loại dấu AI (CNN)
-Quy trình huấn luyện mạng CNN nhỏ (80k tham số, chạy hoàn toàn trên CPU):
+## 7. Tài liệu liên quan
 
-1. **Bước 1: Sinh bộ ảnh cắt** (hình vuông 64×64 pixel quanh từng ô):
-   ```bash
-   # Cắt lại ảnh cho các tài liệu thật (sau khi có sửa đổi hàm cắt hoặc thêm đáp án)
-   python src/make_dataset.py --only real
-
-   # Sinh đủ bộ dữ liệu mô phỏng (40 seed × 2 mẫu + file thật, mất ~10-12 phút)
-   python src/make_dataset.py
-   ```
-2. **Bước 2: Huấn luyện mô hình**:
-   ```bash
-   # Huấn luyện 15 epoch (mất ~2 phút trên CPU laptop)
-   python src/train_marker.py
-
-   # Huấn luyện với tham số tùy chỉnh
-   python src/train_marker.py --epochs 20 --lr 0.0005 --batch 64
-   ```
-   *Mô hình tốt nhất được lưu tại `models/marker_cnn.pt`, báo cáo kết quả ghi tại `models/marker_metrics.json`.*
-
-### 3.5. Quy trình ghi nhãn bán tự động cho file scan mới
-Khi có một file scan PDF mới từ sinh viên/trường:
-1. Quét form:
-   ```bash
-   python src/scan_form.py data/samples/TenFileMoi.pdf
-   ```
-2. Sinh bản nháp đáp án:
-   ```bash
-   python src/make_truth.py output/TenFileMoi_scan.json
-   ```
-3. Mở file ảnh `output/TenFileMoi_p*_scan.png` đối chiếu bằng mắt, mở `data/truth/TenFileMoi.json` sửa các chỗ máy đoán sai, sau đó đổi `"verified": false` thành `"verified": true`.
-4. Đánh giá lại:
-   ```bash
-   python src/evaluate.py output/TenFileMoi_scan.json
-   ```
-
+- [docs/REPORT.md](docs/REPORT.md) – báo cáo tiến độ: phương pháp, số liệu theo từng ngày, bảng thông số, đính chính.
+- `docs/task.md` – lộ trình và danh sách việc theo giai đoạn (chỉ có ở máy, không commit).
+- `docs/AGENT.md` – quy chuẩn kỹ thuật bắt buộc khi sửa code nhận diện (chỉ có ở máy, không commit).

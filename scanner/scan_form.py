@@ -6,8 +6,8 @@ Với mỗi trang:
   - TABLE:     từng bảng kẻ ô, chữ ở các cột nhãn, cột nào được đánh dấu
 
 Chạy:
-    python src/scan_form.py data/samples/M02_Intern-evaluation-template.pdf
-    python src/scan_form.py data/samples/M03_LABOUR-MARKET-FEEDBACK.pdf --simulate
+    python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf
+    python scanner/scan_form.py data/samples/M03_LABOUR-MARKET-FEEDBACK.pdf --simulate
 --simulate: tự vẽ dấu giả lên ngẫu nhiên một số ô rồi kiểm tra máy nhận có đúng không.
 """
 import argparse
@@ -685,6 +685,33 @@ def annotate(img, page):
     return vis
 
 
+def scan_images(images, n_score=5):
+    """Quét các trang đã render: deskew -> OCR -> học mẫu ô -> scan_page. Dùng chung cho main() và extract.py.
+
+    Trả về (ảnh đã xoay thẳng, kết quả từng trang, góc đã chỉnh, mẫu ô học được).
+    """
+    skews = []
+    fixed = []
+    for im in images:  # tự xoay thẳng lại từng trang trước khi quét
+        im2, ang = deskew(im)
+        fixed.append(im2)
+        skews.append(ang)
+    images = fixed
+
+    # Chạy OCR một lần cho từng trang để lấy danh sách từ hỗ trợ loại bỏ false positive khi học template
+    pages_ocr = []
+    for im in images:
+        bw = binarize(im)
+        txt, words = ocr(im, bw)
+        pages_ocr.append((bw, txt, words))
+
+    words_list = [p[2] for p in pages_ocr]
+    tpl = learn_template(images, words_list=words_list)  # học hình ô trống từ chính tài liệu đang quét
+    results = [scan_page(img, n_score, tpl, bw=bw, text=text, words=words)
+               for img, (bw, text, words) in zip(images, pages_ocr)]
+    return images, results, skews, tpl
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf")
@@ -751,31 +778,12 @@ def main():
     if args.simulate and args.rotate:
         images = [rotate_img(im, args.rotate) for im in images]
 
-    skews = []
-    fixed = []
-    for im in images:  # tự xoay thẳng lại từng trang trước khi quét
-        im2, ang = deskew(im)
-        fixed.append(im2)
-        skews.append(ang)
-    images = fixed
+    images, results, skews, tpl = scan_images(images, args.score_cols)
     if any(skews):
         print("Góc nghiêng đã chỉnh (độ):", [round(a, 2) for a in skews])
-
-    # Chạy OCR một lần cho từng trang để lấy danh sách từ hỗ trợ loại bỏ false positive khi học template
-    pages_ocr = []
-    for im in images:
-        bw = binarize(im)
-        txt, words = ocr(im, bw)
-        pages_ocr.append((bw, txt, words))
-
-    words_list = [p[2] for p in pages_ocr]
-    results = []
-    tpl = learn_template(images, words_list=words_list)  # học hình ô trống từ chính tài liệu đang quét
     if tpl:
         print("Mẫu ô vuông học được:", ", ".join(f"{t['w']}x{t['h']} px ({t['n']} ô)" for t in tpl))
-    for pno, (img, (bw, text, words)) in enumerate(zip(images, pages_ocr), 1):
-        page = scan_page(img, args.score_cols, tpl, bw=bw, text=text, words=words)
-        results.append(page)
+    for pno, (img, page) in enumerate(zip(images, results), 1):
         print(f"\n=================== TRANG {pno} ===================")
         if page["needs_review"]:
             q = page["quality"]

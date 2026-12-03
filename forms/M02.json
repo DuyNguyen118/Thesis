@@ -1,0 +1,113 @@
+{
+  "id": "M02",
+  "title": "Internship Evaluation",
+  "note": "Option labels are the first printed line of each option, as OCR reads it on the blank template (data/truth/M02_Intern-evaluation-template.json). Options are listed best -> worst; 'rank' in the extract output is the 1-based position.",
+  "detect": ["INTERNSHIP EVALUATION", "FULFILMENT OF INTERNSHIP OBJECTIVES", "ATTENDANCE AND PUNCTUALITY", "OVERALL PERFORMANCE"],
+  "questions": [
+    {
+      "id": "q1", "no": 1, "title": "Fulfilment of internship objectives", "type": "single",
+      "options": ["All objectives adequately objectives", "Most objectives fulfilled", "Few objectives fulfilled", "Objectives not met"]
+    },
+    {
+      "id": "q2", "no": 2, "title": "Academic preparation of the student", "type": "single",
+      "options": ["Excellent", "Very good", "Good", "Average", "Below average"]
+    },
+    {
+      "id": "q3", "no": 3, "title": "Interest in work/research", "type": "single",
+      "options": ["Very enthusiastic", "Generally interested", "Sometimes interested", "Little interest or enthusiasm"]
+    },
+    {
+      "id": "q4", "no": 4, "title": "Ability to learn", "type": "single",
+      "options": [
+        "Exceptional ability to learn new concepts or tasks very quickly",
+        "Generally capable of learning new concepts or tasks within a reasonable time",
+        "Can learn with appropriate mentorship and guidance within a reasonable",
+        "Requires more time to learn new concepts or takes even with mentorship"
+      ]
+    },
+    {
+      "id": "q5", "no": 5, "title": "Initiative", "type": "single",
+      "options": [
+        "Consistent self-starter and always strives to add value",
+        "Demonstrates some initiative on selected challenges",
+        "Acts voluntarily only in routine time matters",
+        "Always waits to be told what to do next"
+      ]
+    },
+    {
+      "id": "q6", "no": 6, "title": "Independence", "type": "single",
+      "options": [
+        "Requires minimal supervision, very independent",
+        "Can usually work independently",
+        "Works well under adequate supervision",
+        "Requires constant mentorship or instruction"
+      ]
+    },
+    {
+      "id": "q7", "no": 7, "title": "Organization/planning", "type": "single",
+      "options": [
+        "Very organized and always equipped with a plan of action",
+        "Generally organized and usually plans ahead",
+        "Occasionally not organized and unprepared for the tasks at hand",
+        "Generally not organized and ill-prepared for the tasks at hand."
+      ]
+    },
+    {
+      "id": "q8", "no": 8, "title": "Quality of work/research", "type": "single",
+      "options": [
+        "Very thorough. Outstanding attention to detail",
+        "Usually thorough. Generally, good work with very few errors",
+        "Work usually required review, satisfactory work, but may contain some errors",
+        "Work usually completed in a careless manner and constantly plagued with"
+      ]
+    },
+    {
+      "id": "q9", "no": 9, "title": "Analytical/problem solving skills", "type": "single",
+      "options": [
+        "Always understands the problems at hand; regularly exercises critical thinking",
+        "Generally understands the problems at hand; good analytical skills but may",
+        "Sometimes understands the problems at hand; analytical skills are satisfactory",
+        "Usually poorly understanding of the problems at hand; experiences difficulty"
+      ]
+    },
+    {
+      "id": "q10", "no": 10, "title": "Dependability", "type": "single",
+      "options": ["Completely dependable; worry-free", "Usually dependable", "Sometimes neglectful or careless", "Unreliable"]
+    },
+    {
+      "id": "q11", "no": 11, "title": "Acceptance of suggestions and criticisms", "type": "single",
+      "options": [
+        "Takes prompt action in response to suggestions and feedback from supervisor",
+        "Accepts suggestions and criticisms by supervisor and usually implements",
+        "Reluctantly accepts suggestions and criticisms by supervisor; very little",
+        "Resents suggestions and criticisms by supervisor; no demonstrated effort to"
+      ]
+    },
+    {
+      "id": "q12", "no": 12, "title": "Relations with others", "type": "single",
+      "options": ["Works very well with others", "Work with other satisfactorily", "Has difficulty with some individuals", "General difficulty working with others"]
+    },
+    {
+      "id": "q13", "no": 13, "title": "Attendance and punctuality", "type": "table",
+      "columns": ["Poor", "Fair", "Satisfactory", "Good", "Excellent"],
+      "rows": [
+        {"id": "attendance", "label": "Attendance"},
+        {"id": "punctuality", "label": "Punctuality"}
+      ]
+    },
+    {
+      "id": "overall", "no": null, "title": "Overall performance", "type": "single",
+      "options": ["Outstanding", "Very Good", "Good", "Average", "Marginal"]
+    }
+  ],
+  "crops": [
+    {
+      "id": "evaluator_signature", "title": "Evaluator (company supervisor) signature",
+      "anchor": ["EVALUATED"], "start": "top", "until": ["OVERALL", "SCORE"], "max_h_mm": 50, "side": "full"
+    },
+    {
+      "id": "company_seal", "title": "Company seal and signature",
+      "anchor": ["SEAL", "SIGNATURE:"], "start": "bottom", "until": ["COMMENTS", "STUDENT"], "max_h_mm": 70, "side": "full"
+    }
+  ]
+}

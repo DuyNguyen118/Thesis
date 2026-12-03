@@ -1,7 +1,42 @@
-.venv/
+# ---------------------------------------------------------------- dữ liệu cá nhân (scan sinh viên) — KHÔNG commit
 data/
 output/
-__pycache__/
-AGENT.md
-task.md
+storage/
+
+# ---------------------------------------------------------------- mô hình / file sinh ra
 models/
+
+# ---------------------------------------------------------------- tài liệu làm việc riêng
+docs/AGENT.md
+docs/task.md
+
+# ---------------------------------------------------------------- Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# ---------------------------------------------------------------- Node (api/, web/)
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# ---------------------------------------------------------------- bí mật: mật khẩu DB, JWT_SECRET, khóa
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---------------------------------------------------------------- công cụ AI / editor / hệ điều hành
+.claude/settings.local.json
+api/skills-lock.json
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store

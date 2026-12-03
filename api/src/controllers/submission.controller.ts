@@ -27,13 +27,13 @@ export async function list(_req: Request, res: Response) {
 }
 
 export async function detail(req: Request, res: Response) {
-  res.json(await getSubmissionDetail(currentUser(res), Number(req.params.id)));
+  res.json(await getSubmissionDetail(currentUser(res), String(req.params.id)));
 }
 
 // GET /:id/files/pages/p1.jpg, /:id/files/crops/company_seal.png
 export async function file(req: Request, res: Response) {
   const parts = (req.params as unknown as { path: string[] }).path;
-  const abs = await resolveResultFile(currentUser(res), Number(req.params.id), parts);
+  const abs = await resolveResultFile(currentUser(res), String(req.params.id), parts);
   res.sendFile(abs, (err) => {
     if (err && !res.headersSent) res.status(404).json({ error: "Không có file" });
   });

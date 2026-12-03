@@ -1,7 +1,7 @@
 // Tạo tài khoản mẫu cho môi trường dev. Chạy lại nhiều lần không bị trùng (upsert theo email / MSSV).
 //   npm run db:seed
 import bcrypt from "bcrypt";
-import { prisma } from "../db";
+import { prisma } from "../config/database";
 import type { Role } from "../types";
 
 const DEV_PASSWORD = "Thesis@123";

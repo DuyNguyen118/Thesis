@@ -1,4 +1,4 @@
-// Lỗi nghiệp vụ có mã HTTP: service ném ra, server.ts chuyển thành response JSON { error }.
+// Lỗi nghiệp vụ có mã HTTP: service / middleware ném ra, middlewares/error.middleware.ts chuyển thành response JSON { error }.
 export class HttpError extends Error {
   constructor(
     public readonly status: number,

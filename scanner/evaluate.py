@@ -10,8 +10,8 @@ In ra:
   - nhãn: độ giống trung bình (RapidFuzz) giữa nhãn OCR và nhãn đáp án
 
 Chạy:
-    python src/evaluate.py                                # mọi đáp án trong data/truth với output/
-    python src/evaluate.py output/Data1.1_scan.json       # một file
+    python scanner/evaluate.py                                # mọi đáp án trong data/truth với output/
+    python scanner/evaluate.py output/Data1.1_scan.json       # một file
 """
 import argparse
 import json

@@ -1,0 +1,44 @@
+{
+  "id": "M03",
+  "title": "Labour Market's Feedback",
+  "note": "Row labels from data/truth/M03_LABOUR-MARKET-FEEDBACK.json. Table 2 may continue on page 2 without a header row; rows are matched in reading order across pages. Score = column 1..5.",
+  "detect": ["LABOUR MARKET'S FEEDBACK", "LABOR MARKET'S FEEDBACK FORM", "IU GRADUATES WORKING IN YOUR COMPANY"],
+  "questions": [
+    {
+      "id": "program", "no": 1, "title": "Educational goals and curriculum", "type": "table",
+      "columns": ["1", "2", "3", "4", "5"],
+      "rows": [
+        {"id": "p1", "label": "1. The Educational Goals and Program Outcomes are clear and appropriate as stated."},
+        {"id": "p2", "label": "2. The curriculum satisfactorily covers the profession of computing in terms of breadth and depth of knowledge."}
+      ]
+    },
+    {
+      "id": "skills", "no": 2, "title": "Graduate abilities", "type": "table",
+      "columns": ["1", "2", "3", "4", "5"],
+      "rows": [
+        {"id": "s1", "label": "1. An ability to apply professional knowledge in practice"},
+        {"id": "s2", "label": "2. An ability to plan, organize and manage a project"},
+        {"id": "s3", "label": "3. An ability in problem solving"},
+        {"id": "s4", "label": "4. Initiative-taking"},
+        {"id": "s5", "label": "5. An ability to function effectively on teams"},
+        {"id": "s6", "label": "6. Professional ethics and responsibility"},
+        {"id": "s7", "label": "7. An ability to communicate effectively"},
+        {"id": "s8", "label": "8. An ability to engage in continuing professional development"},
+        {"id": "s9", "label": "9. Independence"},
+        {"id": "s10", "label": "10. Relations with others"}
+      ]
+    }
+  ],
+  "crops": [
+    {
+      "id": "company_seal", "title": "Company seal and signature",
+      "anchor": ["seal", "signature:"], "start": "bottom", "until": ["Thank", "co-operation"], "max_h_mm": 60,
+      "side": "left", "split": ["Evaluated"]
+    },
+    {
+      "id": "evaluator_signature", "title": "Evaluator (company supervisor) signature",
+      "anchor": ["Evaluated"], "start": "bottom", "until": ["Thank", "co-operation"], "max_h_mm": 60,
+      "side": "right", "split": ["Evaluated"]
+    }
+  ]
+}

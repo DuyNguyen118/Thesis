@@ -182,5 +182,5 @@ def main(pdf_path):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("Cách dùng: python src/detect_layout.py <file.pdf>")
+        sys.exit("Cách dùng: python scanner/detect_layout.py <file.pdf>")
     main(sys.argv[1])

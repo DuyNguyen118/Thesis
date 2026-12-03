@@ -1,0 +1,22 @@
+{
+  // Backend Express (Node, CommonJS). Chạy dev bằng tsx; build ra dist/ bằng tsc.
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "./dist",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2023",
+    "lib": ["es2023"],
+    "types": ["node"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "sourceMap": true
+  },
+  "include": ["src", "generated", "prisma7.config.ts"],
+  "exclude": ["node_modules", "dist"]
+}

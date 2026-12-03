@@ -169,7 +169,7 @@
   },
   "real Data3.1": {
     "err": 0,
-    "label": 99.7,
+    "label": 96.0,
     "missed": 0,
     "extra": 0,
     "fn": 0,
@@ -208,12 +208,12 @@
     "rows": 12
   },
   "real Data11.1": {
-    "err": 2,
+    "err": 0,
     "label": 100.0,
     "missed": 0,
-    "extra": 1,
+    "extra": 0,
     "fn": 0,
-    "fp": 1,
+    "fp": 0,
     "rows_ok": 2,
     "rows": 2
   },
@@ -228,12 +228,12 @@
     "rows": 12
   },
   "real Data12.1": {
-    "err": 4,
+    "err": 0,
     "label": 98.1,
     "missed": 0,
-    "extra": 2,
+    "extra": 0,
     "fn": 0,
-    "fp": 2,
+    "fp": 0,
     "rows_ok": 2,
     "rows": 2
   },
@@ -289,7 +289,7 @@
   },
   "real Data5.1": {
     "err": 4,
-    "label": 98.8,
+    "label": 98.0,
     "missed": 3,
     "extra": 0,
     "fn": 1,
@@ -308,12 +308,12 @@
     "rows": 12
   },
   "real Data6.1": {
-    "err": 7,
+    "err": 5,
     "label": 99.5,
     "missed": 3,
-    "extra": 1,
+    "extra": 0,
     "fn": 2,
-    "fp": 1,
+    "fp": 0,
     "rows_ok": 2,
     "rows": 2
   },
@@ -368,11 +368,11 @@
     "rows": 12
   },
   "real Data9.1": {
-    "err": 9,
+    "err": 5,
     "label": 100.0,
-    "missed": 6,
+    "missed": 3,
     "extra": 0,
-    "fn": 3,
+    "fn": 2,
     "fp": 0,
     "rows_ok": 2,
     "rows": 2

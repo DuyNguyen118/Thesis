@@ -4,14 +4,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Thư mục gốc và các thư mục dữ liệu chuẩn
-ROOT = Path(__file__).resolve().parent.parent
+# Thư mục bộ quét (scanner/), thư mục gốc repo và các thư mục dữ liệu chuẩn
+SCANNER = Path(__file__).resolve().parent
+ROOT = SCANNER.parent
 DATA = ROOT / "data"
 SAMPLES = DATA / "samples"
 TRUTH = DATA / "truth"
 CROPS = DATA / "crops"
 MODELS = ROOT / "models"
-BASELINE = ROOT / "regress_baseline.json"
+BASELINE = SCANNER / "regress_baseline.json"
 
 # Danh sách mẫu form và cấu hình mô phỏng chuẩn
 SIM_FORMS = ["M02_Intern-evaluation-template", "M03_LABOUR-MARKET-FEEDBACK"]
@@ -32,7 +33,7 @@ def run_scan(pdf_path, out_dir, extra_args=None):
     """Chạy scan_form.py an toàn với UTF-8 và Tesseract đơn luồng."""
     cmd = [
         sys.executable,
-        str(ROOT / "src" / "scan_form.py"),
+        str(SCANNER / "scan_form.py"),
         str(pdf_path),
         "--out",
         str(out_dir),

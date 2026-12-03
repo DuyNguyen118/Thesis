@@ -13,8 +13,8 @@ Ghi ra models/marker_cnn.pt (trọng số) và models/marker_metrics.json.
 Cài (một lần, bản CPU):
     pip install torch --index-url https://download.pytorch.org/whl/cpu
 Chạy:
-    python src/train_marker.py
-    python src/train_marker.py --epochs 3          # chạy thử nhanh
+    python scanner/train_marker.py
+    python scanner/train_marker.py --epochs 3          # chạy thử nhanh
 """
 import argparse
 import csv

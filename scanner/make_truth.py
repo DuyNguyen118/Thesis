@@ -5,8 +5,8 @@ sửa chỗ máy sai (marked, nhãn, ô thiếu/thừa, cột bảng) rồi đ�
 evaluate.py vẫn chấm file chưa verified nhưng in cảnh báo.
 
 Chạy:
-    python src/make_truth.py output/Data1.1_scan.json
-    python src/make_truth.py output/*_scan.json --force      # ghi đè đáp án đã có
+    python scanner/make_truth.py output/Data1.1_scan.json
+    python scanner/make_truth.py output/*_scan.json --force      # ghi đè đáp án đã có
 """
 import argparse
 import json

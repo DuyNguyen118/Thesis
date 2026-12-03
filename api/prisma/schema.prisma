@@ -1,0 +1,157 @@
+// Cơ sở dữ liệu web app số hóa biểu mẫu M02 / M03.
+// Sau khi sửa file này: npx prisma migrate dev --name <ten_thay_doi>   (tạo bảng + sinh lại client)
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- người dùng
+
+enum Role {
+  STUDENT
+  LECTURER // giảng viên hướng dẫn của trường: xem, sửa, duyệt
+  STAFF    // khoa: quản lý sinh viên, có thể upload hộ (chưa chốt ai upload)
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         Role
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  student     Student?     @relation("StudentAccount")
+  supervising Student[]    @relation("Supervisor")
+  uploads     Submission[] @relation("UploadedBy")
+  reviews     Submission[] @relation("ReviewedBy")
+  corrections Correction[]
+
+  @@map("users")
+}
+
+// Sinh viên tồn tại độc lập với tài khoản đăng nhập: nếu khoa upload hộ thì sinh viên có thể không có tài khoản.
+model Student {
+  id           Int      @id @default(autoincrement())
+  studentCode  String   @unique @map("student_code") // MSSV
+  fullName     String   @map("full_name")
+  email        String?
+  company      String?
+  term         String? // học kỳ / đợt thực tập, ví dụ "2026-HK1"
+  userId       Int?     @unique @map("user_id")
+  supervisorId Int?     @map("supervisor_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user        User?        @relation("StudentAccount", fields: [userId], references: [id])
+  supervisor  User?        @relation("Supervisor", fields: [supervisorId], references: [id])
+  submissions Submission[]
+
+  @@index([supervisorId])
+  @@map("students")
+}
+
+// ---------------------------------------------------------------- bản nộp + kết quả quét
+
+enum FormType {
+  M02 // Internship Evaluation
+  M03 // Labour Market's Feedback
+}
+
+enum ScanStatus {
+  QUEUED
+  SCANNING
+  DONE
+  FAILED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED // trả lại: cần nộp bản scan khác
+}
+
+// Mỗi lần upload là một bản nộp; bản mới nhất của (sinh viên, biểu mẫu) là bản đang dùng.
+model Submission {
+  id           Int      @id @default(autoincrement())
+  studentId    Int      @map("student_id")
+  formType     FormType @map("form_type")
+  uploadedById Int      @map("uploaded_by_id") // tách khỏi studentId: sinh viên hoặc khoa đều upload được
+  originalName String   @map("original_name")
+  pdfPath      String   @map("pdf_path") // tương đối so với STORAGE_DIR
+  outDir       String   @map("out_dir")  // thư mục kết quả extract.py (result.json, pages/, crops/)
+
+  scanStatus   ScanStatus @default(QUEUED) @map("scan_status")
+  scanError    String?    @map("scan_error")
+  detectedForm String?    @map("detected_form")
+  needsReview  Boolean    @default(false) @map("needs_review")
+  toReview     Int        @default(0) @map("questions_to_review")
+  result       Json?      // nguyên result.json của extract.py (JSONB)
+  scanSeconds  Float?     @map("scan_seconds")
+  scannedAt    DateTime?  @map("scanned_at")
+
+  reviewStatus ReviewStatus @default(PENDING) @map("review_status")
+  reviewedById Int?         @map("reviewed_by_id")
+  reviewedAt   DateTime?    @map("reviewed_at")
+  reviewNote   String?      @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation("UploadedBy", fields: [uploadedById], references: [id])
+  reviewedBy User?    @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  answers    Answer[]
+
+  @@index([studentId, formType])
+  @@index([scanStatus])
+  @@map("submissions")
+}
+
+// Một dòng cho mỗi câu chọn 1 (M02 q1..q12, overall) hoặc mỗi hàng bảng (M02 q13.attendance, M03 skills.s3...),
+// để query tay / xuất Excel không phải mở JSON.
+model Answer {
+  id            Int     @id @default(autoincrement())
+  submissionId  Int     @map("submission_id")
+  questionId    String  @map("question_id") // "q4", "q13.attendance", "skills.s3"
+  questionTitle String  @map("question_title")
+  machineValue  String? @map("machine_value") // máy đọc được (null = không thấy dấu / nhiều dấu)
+  machineIndex  Int?    @map("machine_index") // vị trí 1-based: hạng lựa chọn (M02, 1 = tốt nhất) hoặc điểm cột (bảng)
+  value         String? // giá trị đang dùng = máy, hoặc giảng viên đã sửa
+  valueIndex    Int?    @map("value_index")
+  needsReview   Boolean @default(false) @map("needs_review")
+  flags         Json    @default("[]")
+  page          Int?
+  corrected     Boolean @default(false)
+
+  submission  Submission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  corrections Correction[]
+
+  @@unique([submissionId, questionId])
+  @@map("answers")
+}
+
+// Lịch sử sửa: ai sửa, lúc nào, cũ -> mới.
+model Correction {
+  id        Int      @id @default(autoincrement())
+  answerId  Int      @map("answer_id")
+  userId    Int      @map("user_id")
+  oldValue  String?  @map("old_value")
+  newValue  String?  @map("new_value")
+  oldIndex  Int?     @map("old_index")
+  newIndex  Int?     @map("new_index")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  answer Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([answerId])
+  @@map("corrections")
+}

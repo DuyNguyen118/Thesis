@@ -2,10 +2,51 @@
 ## Hệ thống số hóa và nhận dạng tự động phiếu khảo sát, đánh giá (M02 & M03) từ ảnh quét PDF
 
 * **Người thực hiện:** Sinh viên thực hiện đồ án
-* **Ngày cập nhật:** 08/11/2026
-* **Môi trường triển khai:** Python 3.12, OpenCV 4.x, Tesseract OCR 5.x, PyTorch (CPU)
+* **Ngày cập nhật:** 28/11/2026 (bản đầu: 08/11/2026)
+* **Môi trường triển khai:** Python 3.12, OpenCV, Tesseract OCR 5.x, PyTorch (CPU); web: Node.js 22, Express 5, Prisma 7, PostgreSQL 18, Next.js 16
 
 ---
+
+## TÓM TẮT HIỆN TRẠNG (2026-11-28)
+
+| Hạng mục | Kết quả trên 28 tài liệu có đáp án | Chi tiết |
+| :--- | :--- | :--- |
+| Nhận loại biểu mẫu (M02 / M03) | **28/28** | mục 9.5 |
+| Câu / hàng bảng trả lời đúng | **369/378 (97.6%)** | mục 9.5 |
+| Câu sai **không** bị gắn cờ | **0** (9/9 câu sai đều có cờ cần xem lại) | mục 9.5 |
+| Câu đúng nhưng vẫn bị gắn cờ | 15/351 câu ở bản thật (~4%) | mục 9.2, 9.5 |
+| Ô checkbox tìm được | 741/759 (97.6%) | `regress.py` 2026-11-28 (mục 8.5: 738) |
+| Dấu ở ô nhận đúng | 161/169, 0 báo nhầm | mục 9.5 |
+| Hàng bảng Likert đúng | 196/197 (99.5%) | mục 8.5 |
+| Mô phỏng (18 kịch bản) | 231/233 dấu, 0 báo nhầm | mục 8.5 |
+| Thời gian quét | ~25 giây / M02 6 trang, ~7 giây / M03 (CPU laptop) | mục 9.5 |
+
+**Lỗi còn lại:** 8 ô checkbox in kiểu mảnh hoặc trên trang mờ mà máy không tìm ra, và 1 hàng bảng tick quá nhạt (mục 8.6). Tất cả đều được gắn cờ `no_answer` để giảng viên xem lại.
+
+**Hướng tiếp theo:** web app cho giảng viên xem lại / sửa / duyệt (backend đã chạy, mục 9.1); lộ trình chi tiết ở `task.md`.
+
+### Cách đọc báo cáo
+
+Báo cáo ghi **theo ngày**: phần cũ giữ nguyên như lúc viết, chỗ không còn đúng được ghi ở mục **Đính chính** có ngày, không sửa vào nội dung cũ.
+
+> **Đổi cấu trúc 2026-11-28:** thư mục mã nguồn `src/` đổi tên thành `scanner/`; báo cáo này nằm trong `docs/`. Các mục 1–8 còn ghi `src/...` (kể cả số dòng như `src/scan_form.py:26`) thì hiểu là `scanner/...` tại thời điểm viết.
+
+| Phần | Ngày | Nội dung | Số tài liệu |
+| :--- | :--- | :--- | :---: |
+| **A. Mục 1–7** | 2026-11-08 | Bài toán, kiến trúc, dữ liệu ban đầu, các vấn đề kỹ thuật đầu tiên, kết quả ban đầu | 8 |
+| **B. Mục 8** | 2026-11-15 | Mở rộng lên 28 tài liệu, sửa bảng, ngưỡng theo chất lượng trang, cờ trang mờ, CNN cứu dấu, bảng thông số; **8.8 đính chính** mục 3–5 | 28 |
+| *(không có mục riêng)* | 2026-11-22 | Loại chữ cái đầu tiêu đề (`is_heading_box`): 4 báo nhầm → 0 (`task.md` 2.14); số liệu được tính trong mục 9.5 | 28 |
+| **C. Mục 9** | 2026-11-28 | Ghép câu hỏi, cờ theo câu, ảnh con dấu / chữ ký, soát đáp án, chuẩn bị web app | 28 |
+
+### Mục lục
+
+- Phần A — Báo cáo ban đầu (2026-11-08): [1. Tổng quan](#1-tổng-quan-đề-tài) · [2. Kiến trúc](#2-kiến-trúc-giải-pháp--phương-pháp-tiếp-cận) · [3. Dữ liệu](#3-tập-dữ-liệu-thực-nghiệm--bộ-đáp-án-chuẩn-ground-truth) · [4. Vấn đề kỹ thuật](#4-các-vấn-đề-kỹ-thuật-đã-giải-quyết) · [5. Kết quả](#5-kết-quả-thực-nghiệm-định-lượng) · [6. Tái lập](#6-hướng-dẫn-tái-lập-kết-quả-nghiên-cứu) · [7. Kế hoạch](#7-kế-hoạch-triển-khai-tiếp-theo)
+- Phần B — [8. Cập nhật 2026-11-15](#8-cập-nhật-2026-11-15-mở-rộng-lên-28-tài-liệu-cờ-cần-xem-lại-và-cnn-cứu-dấu)
+- Phần C — [9. Cập nhật 2026-11-28](#9-cập-nhật-2026-11-28-ghép-câu-hỏi-ảnh-con-dấu--chữ-ký-chuẩn-bị-web-app)
+
+---
+
+# PHẦN A — BÁO CÁO BAN ĐẦU (2026-11-08, 8 tài liệu)
 
 ## 1. TỔNG QUAN ĐỀ TÀI
 
@@ -174,6 +215,8 @@ Mọi số liệu trong báo cáo này đều có thể được tái lập hoà
 
 ## 7. KẾ HOẠCH TRIỂN KHAI TIẾP THEO
 
+> *Ghi chú 2026-11-28:* kế hoạch dưới đây là của ngày 2026-11-08. Mục 1 (28 tài liệu) và mục 3 (ghép câu hỏi) đã làm (mục 8, 9); mục 2 làm một phần (CNN cứu dấu, chưa xuất ONNX); mục 4 chuyển thành web app. Lộ trình hiện tại: `task.md`.
+
 1. **Mở rộng tập dữ liệu thực nghiệm:** Tiếp tục scan thêm 10–20 bản đánh giá thật từ nhiều nguồn sinh viên/doanh nghiệp khác nhau để kiểm tra độ khái quát hóa.
 2. **Nâng cấp mô hình CNN (Mục 2B.5):** Bổ sung dữ liệu huấn luyện cho ô tròn và ô bảng, xuất mô hình sang định dạng ONNX, tích hợp cờ chuyển đổi `--marker cnn|rule` trong phần mềm.
 3. **Hoàn thiện Giai đoạn 3 (Ghép cấu trúc biểu mẫu):** 
@@ -183,6 +226,8 @@ Mọi số liệu trong báo cáo này đều có thể được tái lập hoà
 4. **Giai đoạn 4 (Xử lý hàng loạt & Xuất báo cáo):** Viết script `batch_scan.py` xử lý tự động cả thư mục và xuất bảng kết quả tổng hợp ra file Excel (`results.xlsx`).
 
 ---
+
+# PHẦN B — CẬP NHẬT 2026-11-15
 
 ## 8. CẬP NHẬT 2026-11-15: MỞ RỘNG LÊN 28 TÀI LIỆU, CỜ "CẦN XEM LẠI" VÀ CNN CỨU DẤU
 
@@ -429,3 +474,99 @@ python src/train_marker.py --fold -1                     # mô hình dùng thậ
 * **Mục 4.3:** cơ chế cứu ô trống ở ngưỡng 0.55 trong `_rescue_in_columns` đã được bỏ (đặt sai cỡ ô ở trang trộn ô to/nhỏ → regress mô phỏng sót thêm dấu). Data2.1 tr.3 nay được cứu bằng `_rescue_ocr_glyphs` (mục 8.2.5).
 * **Mục 4.4:** bổ sung bằng ngưỡng theo chất lượng trang + `_starts_word` (mục 8.2.3).
 * **Mục 5.3:** số liệu 498 ảnh là của 8 tài liệu; trên 1.753 ảnh của 28 tài liệu luật đạt F1 0.964 (không còn 1.000), CNN chỉ mô phỏng 0.910 (mục 8.3).
+
+---
+
+# PHẦN C — CẬP NHẬT 2026-11-28
+
+## 9. CẬP NHẬT 2026-11-28: GHÉP CÂU HỎI, ẢNH CON DẤU / CHỮ KÝ, CHUẨN BỊ WEB APP
+
+> Mục này gộp mọi thay đổi và số liệu của ngày 2026-11-28 (trạng thái cuối ngày). Các mục 1–8 giữ nguyên.
+
+### 9.1. Định hướng đã chốt
+
+* Mục tiêu tiền luận văn (hạn cuối tháng 1/2027): **web app** để nộp bản scan M02/M03, máy quét ra câu trả lời có cấu trúc, **giảng viên hướng dẫn của trường** xem lại, sửa giá trị máy đọc sai (nhất là trang mờ) và duyệt.
+* Công nghệ: backend riêng **`api/` (Express 5 + TypeScript + Prisma 7)**, frontend **`web/` (Next.js 16)**, **PostgreSQL 18** (query tay bằng SQL chuẩn; kết quả thô lưu JSONB, câu trả lời lưu bảng `answers`). Python chỉ làm bộ quét (`scanner/extract.py` được `api/` gọi như tiến trình con, mỗi lần một file).
+* **Không OCR chữ viết tay** (tên, điểm, nhận xét): chỉ cắt ảnh **con dấu công ty** và **chữ ký người đánh giá** để giảng viên xem.
+* Chưa chốt: sinh viên tự upload hay khoa upload hộ (chờ ý kiến giáo viên hướng dẫn).
+
+### 9.2. Tầng ghép câu hỏi (task.md 3.1–3.3, 3.5)
+
+* **Mô tả biểu mẫu** `forms/M02.json`, `forms/M03.json`: lấy nhãn chuẩn từ đáp án của 2 mẫu trắng. M02 = 12 câu chọn 1 (54 lựa chọn, xếp tốt → kém) + câu 13 bảng Attendance/Punctuality + OVERALL PERFORMANCE; M03 = bảng 2 hàng + bảng 10 hàng (thang 1–5).
+* **Nhận loại biểu mẫu** (`form_match.detect_form`): đếm từ khóa tiêu đề (`INTERNSHIP EVALUATION`, `LABOUR MARKET'S FEEDBACK`…) bằng `partial_ratio ≥ 85` trên chữ OCR của cả tài liệu.
+* **Ghép ô → lựa chọn** (`form_match.align`): căn chỉnh chuỗi **giữ thứ tự** (quy hoạch động kiểu Needleman–Wunsch) giữa các ô theo (trang, y) và danh sách lựa chọn chuẩn; điểm = RapidFuzz `ratio` (nhãn ≥ 15 ký tự dùng thêm `0.95 × partial_ratio`), chỉ ghép khi ≥ 60. Giữ thứ tự nên "Good" ở câu 2 không lẫn với "Good" ở OVERALL; ô thừa (chữ cái, chữ ký) bị bỏ qua; ô có nhãn OCR hỏng kẹp giữa 2 ô đã ghép (cùng câu, số ô = số lựa chọn trống) được ghép **theo vị trí**. Hàng bảng ghép cùng cách, nên bảng nối sang trang sau (M03) không cần xử lý riêng.
+* **Cờ theo câu** (mức `error` / `warning` / `info`; câu có error hoặc warning → `status: review`):
+
+| Cờ | Mức | Khi nào |
+| :--- | :---: | :--- |
+| `no_answer` / `multiple_answers` | error | câu / hàng bảng có 0 hoặc ≥ 2 dấu |
+| `missing_row` | error | không thấy hàng bảng |
+| `missing_boxes` | info | có đáp án nhưng thiếu ô của lựa chọn khác |
+| `unsure_box` | warning | ô sát ngưỡng (`unsure` của `scan_boxes`) |
+| `cnn_rescued` | info | dấu do CNN cứu |
+| `blurry_page` | warning → **info** nếu câu có đúng 1 dấu và đủ ô | trang `needs_review` |
+| `unassigned_marks`, `form_mismatch`, `missing_company_seal`, `missing_evaluator_signature`, `cnn_unavailable` | cấp tài liệu | |
+
+* Lý do hạ `blurry_page` xuống `info` khi câu đã có đúng 1 dấu: trên 28 tài liệu, **cả 9 câu sai đều là "không thấy dấu nào"**; chưa có câu nào máy chọn nhầm đáp án. Hạ mức làm câu đúng bị cờ giảm 80 → 42 mà số câu sai không cờ vẫn là 0.
+
+### 9.3. Ảnh con dấu và chữ ký (`scanner/extract.py`)
+
+* Neo vào chữ in OCR ở **2 trang cuối** (trang 1 M02 có "EVALUATION" dễ khớp nhầm "EVALUATED"):
+  * M02: chữ ký = từ sau "EVALUATED BY:" tới trên "OVERALL SCORE" (≤ 50 mm); con dấu = dưới "COMPANY'S SEAL AND SIGNATURE:" tới trên "COMMENTS FROM STUDENT" (≤ 70 mm).
+  * M03: khung 2 ô; con dấu = ô trái dưới "Company's seal and signature:", chữ ký = ô phải dưới "Evaluated by:", ranh giới = giữa 2 nhãn (≤ 60 mm).
+* Thu gọn về vùng có mực (bỏ đường kẻ dài); tỉ lệ mực < 0.004 → cờ "trống".
+* Đã sửa trong ngày: (1) OCR đọc dính `OVERALLSCORE:` nên neo dừng không khớp → khớp thêm khi từ OCR **chứa** chữ neo (≥ 5 ký tự); (2) ảnh chữ ký M02 dính nhãn "EVALUATED BY:" → vùng bắt đầu **sau chữ "BY:"**.
+* Kiểm tra bằng mắt: Data1.1 và Data1.2 (con dấu + chữ ký), Data3.1 (chữ ký viết cùng dòng nhãn) cắt đúng. **Data3.1 không có dòng "COMPANY'S SEAL"** (công ty đóng dấu ở đầu trang 1) → cờ `missing_company_seal` đúng; hướng xử lý: tìm con dấu theo màu đỏ + hình tròn (task.md W.8).
+
+### 9.4. Soát lại đáp án (`check_extract.py --audit`)
+
+* Soát chính file đáp án theo logic biểu mẫu, không so với máy (bắt lỗi đáp án mà máy cũng sai giống hệt): mỗi câu/hàng của bản đã điền phải có đúng 1 dấu, M02 đủ 54 ô, không có ô trùng tọa độ, nhãn không phải chữ rác.
+* Lần đầu: 4 điểm; xem ảnh thì **không có dấu nào sai**, chỉ nhãn:
+
+| Tài liệu | Trang | Đáp án ghi | Sửa thành |
+| :--- | :---: | :--- | :--- |
+| Data3.1 | 1 | ô (528, 1917) có dấu, nhãn `""` | `"Good"` (câu 2) |
+| Data3.1 | 4 | ô (527, 1703) có dấu, nhãn `""` | `"Good"` (OVERALL) |
+| Data5.1 | 2 | ô (546, 1803) có dấu, nhãn `"subs good"` | `"Very good"` (câu 2) |
+| Data3.2 | 1 | hàng 4 "Initiative-taking" không có dấu | đúng (bỏ trống thật) → thêm `"known_blank": ["skills.s4"]` |
+
+* Sau khi sửa: **28/28 file OK**. Đáp án đủ ô và nhãn sạch thì bộ ghép ghép đủ 54 ô M02 / 12 hàng M03 ở cả 28 file.
+
+### 9.5. Kết quả trên 28 tài liệu
+
+`check_extract.py` (so câu trả lời rút từ `output/*_scan.json` với câu trả lời rút từ đáp án, cùng hàm ghép):
+
+| Chỉ số | Kết quả |
+| :--- | :---: |
+| Nhận đúng loại biểu mẫu | 28/28 |
+| Câu/hàng đúng (M02: 14 câu + 2 hàng; M03: 12 hàng) | **369/378 (97.6%)** |
+| Câu sai có cờ | **9/9** |
+| **Câu sai KHÔNG có cờ** | **0** |
+| Câu đúng vẫn bị cờ | 42 (27 của 2 mẫu trắng → 15/351 câu ở bản thật, ~4%) |
+| Ô lựa chọn ghép được (M02) | 741/756 (còn lại là ô máy không tìm ra) |
+| Dấu trong đáp án không ghép được (lỗi bộ ghép) | 0 |
+
+* 9 câu sai: Data5.1 q4; Data6.1 q1, q11; Data6.2 hàng p2 (tick quá nhạt); Data9.1 q8, q9; Data10.1 q4, q11; Data13.1 q8 → đúng các ô **không tìm ra** đã biết ở mục 8.6 (8 ô) + 1 hàng bảng. Tầng ghép không thêm lỗi nào.
+* `regress.py`: 45/46 `ok`, mô phỏng 231/233, 0 báo nhầm; dấu ở ô **161/169** (Data9.1 10 → 11/13 so với mục 8.5). Lượt Data3.1 báo "KÉM HƠN" chỉ ở **độ khớp nhãn 99.7 → 96.0**, dấu vẫn 13/13: do sửa 2 nhãn `""` → `"Good"` trong đáp án (mục 9.4), OCR vẫn đọc 2 ô đó ra chuỗi rỗng (dấu tick đè lên chữ). Con số 96.0 là trung thực → cập nhật baseline. `--update-baseline` từ chối khi còn lượt kém hơn (chốt an toàn), nên sửa tay đúng một giá trị `"real Data3.1".label` 99.7 → 96.0 trong `scanner/regress_baseline.json`, rồi chạy lại `--update-baseline` để nâng mốc mọi lượt lên kết quả cuối ngày (Data9.1 11/13…).
+
+### 9.6. Sự cố: mất mô hình CNN
+
+* Lần quét lại đầu tiên cho 362/378 (16 câu sai, có 6 câu mới). 6 câu mới **trùng đúng 6 dấu CNN cứu** ở mục 8.5 → `models/marker_cnn.pt` không còn (thư mục `models/` trống, nằm trong `.gitignore`), `scan_form.py` tự chuyển sang chỉ dùng luật mà không báo lỗi (dòng thông báo bị ẩn khi quét hàng loạt).
+* Đã train lại `train_marker.py --fold -1` từ `data/crops/` → 369/378.
+* Phòng tránh: `extract.py` ghi `cnn_used` vào `result.json` và gắn cờ `cnn_unavailable` khi không nạp được mô hình.
+
+### 9.7. Mã nguồn và cấu trúc repo
+
+* **Bộ quét:** `scan_form.py` tách `scan_images()` (deskew → OCR → học mẫu ô → `scan_page`) khỏi `main()` để `extract.py` dùng chung; kết quả không đổi (regress). Mới: `forms/M02.json`, `forms/M03.json`, `form_match.py`, `extract.py`, `check_extract.py`. `RapidFuzz` có trong `requirements.txt` nhưng `.venv` chưa cài → đã cài.
+* **Backend `api/`:** bảng `users`, `students`, `submissions` (kết quả thô `result` JSONB), `answers` (một dòng / câu hoặc hàng bảng: giá trị máy đọc + giá trị đang dùng + cờ), `corrections` (ai sửa, lúc nào, cũ → mới). Sinh viên tách khỏi tài khoản đăng nhập và người upload tách khỏi sinh viên, vì chưa chốt ai upload. Đăng nhập JWT trong cookie `httpOnly`; phân quyền: sinh viên – bài của mình, giảng viên – sinh viên mình hướng dẫn, khoa – tất cả. Upload kiểm tra `%PDF`, ≤ 30 MB; hàng đợi 1 file/lần, tự quét tiếp khi khởi động lại. Thử Data1.1 qua API: DONE 25.4 s, 15/15 câu đúng, có ảnh con dấu + chữ ký. Mã nguồn chia lớp: `routes/` (URL) → `controllers/` (đọc request, kiểm tra bằng zod) → `services/` (nghiệp vụ, không phụ thuộc HTTP, lỗi ném `HttpError` và được xử lý tập trung ở `server.ts`) + `middleware/` (xác thực, nhận file). File upload được kiểm tra 2 lớp: đuôi/kiểu file ở middleware, nội dung `%PDF` ở service.
+* **Cấu trúc repo chuẩn hóa** (cuối ngày): `src/` → **`scanner/`** (kèm `requirements.txt`, `regress_baseline.json`; bỏ `check_all_truth.py` vì `check_extract.py --audit` đã thay thế), tài liệu → **`docs/`**; `forms/`, `api/`, `web/`, `README.md` ở gốc. `.gitignore` thêm `storage/`, `node_modules/`, `.env*`, cache Python/TypeScript. Các mục 1–8 còn ghi `src/...` thì hiểu là `scanner/...`. Kiểm chứng sau khi đổi: `regress.py` 46/46 `ok` (số liệu không đổi), `api/` gọi `scanner/extract.py` cho cả M02 và M03 thành công. `extract.py` nay luôn nạp CNN trước (M03 không có ô nên trước đây không nạp, `cnn_used` báo sai `false`).
+
+### 9.8. Lệnh tái lập
+
+```bash
+python scanner/check_extract.py --audit                   # soát đáp án
+python scanner/check_extract.py -v                        # chấm phần ghép trên output/ (không quét lại)
+python scanner/extract.py data/samples/Data1.1.pdf --out storage/test/Data1.1 --form M02
+python scanner/train_marker.py --fold -1                  # nếu thiếu models/marker_cnn.pt
+python scanner/regress.py                                 # kiểm thử hồi quy (46 lượt)
+```

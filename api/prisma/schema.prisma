@@ -19,8 +19,11 @@ enum Role {
   STAFF    // khoa: quản lý sinh viên; chỉ upload hộ nếu thêm STAFF vào UPLOAD_ROLES
 }
 
+// Mọi khóa chính là UUIDv7 (@db.Uuid): có thứ tự theo thời gian (index tốt), không đoán được id kế tiếp.
+// Postgres tự sinh bằng uuidv7() (có từ PostgreSQL 18), không dùng @default(uuid(7)) của Prisma:
+// Prisma 7 + driver adapter không điền id phía client khi upsert -> lỗi NULL; insert tay bằng SQL cũng tự có id.
 model User {
-  id           Int      @id @default(autoincrement())
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   email        String   @unique
   passwordHash String   @map("password_hash")
   fullName     String   @map("full_name")
@@ -39,14 +42,14 @@ model User {
 
 // Sinh viên tồn tại độc lập với tài khoản đăng nhập: nếu khoa upload hộ thì sinh viên có thể không có tài khoản.
 model Student {
-  id           Int      @id @default(autoincrement())
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   studentCode  String   @unique @map("student_code") // MSSV
   fullName     String   @map("full_name")
   email        String?
   company      String?
   term         String? // học kỳ / đợt thực tập, ví dụ "2026-HK1"
-  userId       Int?     @unique @map("user_id")
-  supervisorId Int?     @map("supervisor_id")
+  userId       String?  @unique @map("user_id") @db.Uuid
+  supervisorId String?  @map("supervisor_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at")
 
   user        User?        @relation("StudentAccount", fields: [userId], references: [id])
@@ -79,10 +82,10 @@ enum ReviewStatus {
 
 // Mỗi lần upload là một bản nộp; bản mới nhất của (sinh viên, biểu mẫu) là bản đang dùng.
 model Submission {
-  id           Int      @id @default(autoincrement())
-  studentId    Int      @map("student_id")
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  studentId    String   @map("student_id") @db.Uuid
   formType     FormType @map("form_type")
-  uploadedById Int      @map("uploaded_by_id") // tách khỏi studentId: sinh viên hoặc khoa đều upload được
+  uploadedById String   @map("uploaded_by_id") @db.Uuid // người upload (hiện là chính sinh viên); giữ để lưu vết
   originalName String   @map("original_name")
   pdfPath      String   @map("pdf_path") // tương đối so với STORAGE_DIR
   outDir       String   @map("out_dir")  // thư mục kết quả extract.py (result.json, pages/, crops/)
@@ -97,61 +100,92 @@ model Submission {
   scannedAt    DateTime?  @map("scanned_at")
 
   reviewStatus ReviewStatus @default(PENDING) @map("review_status")
-  reviewedById Int?         @map("reviewed_by_id")
+  reviewedById String?      @map("reviewed_by_id") @db.Uuid
   reviewedAt   DateTime?    @map("reviewed_at")
   reviewNote   String?      @map("review_note")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  uploadedBy User     @relation("UploadedBy", fields: [uploadedById], references: [id])
-  reviewedBy User?    @relation("ReviewedBy", fields: [reviewedById], references: [id])
-  answers    Answer[]
+  student     Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  uploadedBy  User         @relation("UploadedBy", fields: [uploadedById], references: [id])
+  reviewedBy  User?        @relation("ReviewedBy", fields: [reviewedById], references: [id])
+  m02Answers  M02Answers?
+  m03Answers  M03Answers?
+  corrections Correction[]
 
   @@index([studentId, formType])
   @@index([scanStatus])
   @@map("submissions")
 }
 
-// Một dòng cho mỗi câu chọn 1 (M02 q1..q12, overall) hoặc mỗi hàng bảng (M02 q13.attendance, M03 skills.s3...),
-// để query tay / xuất Excel không phải mở JSON.
-model Answer {
-  id            Int     @id @default(autoincrement())
-  submissionId  Int     @map("submission_id")
-  questionId    String  @map("question_id") // "q4", "q13.attendance", "skills.s3"
-  questionTitle String  @map("question_title")
-  machineValue  String? @map("machine_value") // máy đọc được (null = không thấy dấu / nhiều dấu)
-  machineIndex  Int?    @map("machine_index") // vị trí 1-based: hạng lựa chọn (M02, 1 = tốt nhất) hoặc điểm cột (bảng)
-  value         String? // giá trị đang dùng = máy, hoặc giảng viên đã sửa
-  valueIndex    Int?    @map("value_index")
-  needsReview   Boolean @default(false) @map("needs_review")
-  flags         Json    @default("[]")
-  page          Int?
-  corrected     Boolean @default(false)
+// ---------------------------------------------------------------- câu trả lời: 1 dòng / bản nộp, 1 cột / câu
+// Cột q1, q2, ... đánh số liên tục theo thứ tự câu (hàng bảng tính là một câu).
+// Giá trị = đang dùng: máy đọc, hoặc giảng viên đã sửa (lịch sử ở corrections). NULL = không có / máy không đọc được.
+// Chi tiết máy đọc từng câu (giá trị gốc, cờ, trang, cần xem lại) nằm trong submissions.result (JSONB).
+// Ánh xạ id câu trong result.json -> cột: src/services/answers.mapping.ts (đổi cột ở đây thì sửa cả file đó).
 
-  submission  Submission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-  corrections Correction[]
+// M02 – Internship Evaluation: nhãn chữ của lựa chọn được đánh dấu.
+model M02Answers {
+  submissionId String   @id @map("submission_id") @db.Uuid
+  q1           String? /// Fulfilment of internship objectives
+  q2           String? /// Academic preparation of the student
+  q3           String? /// Interest in work/research
+  q4           String? /// Ability to learn
+  q5           String? /// Initiative
+  q6           String? /// Independence
+  q7           String? /// Organization/planning
+  q8           String? /// Quality of work/research
+  q9           String? /// Analytical/problem solving skills
+  q10          String? /// Dependability
+  q11          String? /// Acceptance of suggestions and criticisms
+  q12          String? /// Relations with others
+  q13          String? /// Attendance (Poor..Excellent)
+  q14          String? /// Punctuality (Poor..Excellent)
+  q15          String? /// Overall performance
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  @@unique([submissionId, questionId])
-  @@map("answers")
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@map("m02_answers")
 }
 
-// Lịch sử sửa: ai sửa, lúc nào, cũ -> mới.
+// M03 – Labour Market's Feedback: điểm 1..5.
+model M03Answers {
+  submissionId String   @id @map("submission_id") @db.Uuid
+  q1           Int?     @db.SmallInt /// Educational goals and program outcomes are clear and appropriate
+  q2           Int?     @db.SmallInt /// Curriculum covers the profession in breadth and depth
+  q3           Int?     @db.SmallInt /// Ability to apply professional knowledge in practice
+  q4           Int?     @db.SmallInt /// Ability to plan, organize and manage a project
+  q5           Int?     @db.SmallInt /// Ability in problem solving
+  q6           Int?     @db.SmallInt /// Initiative-taking
+  q7           Int?     @db.SmallInt /// Ability to function effectively on teams
+  q8           Int?     @db.SmallInt /// Professional ethics and responsibility
+  q9           Int?     @db.SmallInt /// Ability to communicate effectively
+  q10          Int?     @db.SmallInt /// Ability to engage in continuing professional development
+  q11          Int?     @db.SmallInt /// Independence
+  q12          Int?     @db.SmallInt /// Relations with others
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@map("m03_answers")
+}
+
+// Lịch sử sửa câu trả lời: ai sửa câu nào, lúc nào, cũ -> mới (giá trị M03 lưu dạng chữ "1".."5").
 model Correction {
-  id        Int      @id @default(autoincrement())
-  answerId  Int      @map("answer_id")
-  userId    Int      @map("user_id")
-  oldValue  String?  @map("old_value")
-  newValue  String?  @map("new_value")
-  oldIndex  Int?     @map("old_index")
-  newIndex  Int?     @map("new_index")
-  note      String?
-  createdAt DateTime @default(now()) @map("created_at")
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  submissionId String   @map("submission_id") @db.Uuid
+  question     String // tên cột: "q4", "q13"
+  oldValue     String?  @map("old_value")
+  newValue     String?  @map("new_value")
+  userId       String   @map("user_id") @db.Uuid
+  note         String?
+  createdAt    DateTime @default(now()) @map("created_at")
 
-  answer Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id])
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
 
-  @@index([answerId])
+  @@index([submissionId])
   @@map("corrections")
 }

@@ -3,6 +3,7 @@
 // Khi thêm / đổi route: sửa `paths` bên dưới.
 import { z } from "zod";
 import { config } from "../config";
+import { M02_QUESTIONS, M03_QUESTIONS } from "../services/answers.mapping";
 import { loginSchema } from "../validators/auth.validator";
 import { uploadSchema } from "../validators/submission.validator";
 
@@ -12,12 +13,31 @@ function jsonSchema(schema: z.ZodType) {
 }
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const uuid = (extra: object = {}) => ({ type: "string", format: "uuid", ...extra });
 const nullable = (type: string, extra: object = {}) => ({ type: [type, "null"], ...extra });
 const json = (schema: object, description: string) => ({ description, content: { "application/json": { schema } } });
 const error = (description: string) => json(ref("Error"), description);
 
+/** Schema của 1 dòng câu trả lời: cột q1, q2, ... lấy tiêu đề từ answers.mapping.ts. */
+function answersSchema(
+  description: string,
+  questions: readonly { column: string; title: string }[],
+  type: "string" | "integer",
+) {
+  const properties: Record<string, object> = { submissionId: uuid() };
+  for (const q of questions) properties[q.column] = nullable(type, { description: q.title });
+  properties.updatedAt = { type: "string", format: "date-time" };
+  return { type: "object", description, properties };
+}
+
 const unauthorized = error("Chưa đăng nhập / phiên hết hạn");
-const idParam = { name: "id", in: "path", required: true, schema: { type: "integer" }, description: "ID bản nộp" };
+const idParam = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", format: "uuid" },
+  description: "ID bản nộp (UUID; sai định dạng -> 404)",
+};
 
 const schemas = {
   Error: {
@@ -34,7 +54,7 @@ const schemas = {
     description: "Người dùng của phiên đăng nhập (nội dung JWT).",
     required: ["id", "email", "fullName", "role"],
     properties: {
-      id: { type: "integer" },
+      id: uuid(),
       email: { type: "string", format: "email" },
       fullName: { type: "string" },
       role: ref("Role"),
@@ -42,19 +62,19 @@ const schemas = {
   },
   StudentBrief: {
     type: "object",
-    properties: { id: { type: "integer" }, studentCode: { type: "string" }, fullName: { type: "string" } },
+    properties: { id: uuid(), studentCode: { type: "string" }, fullName: { type: "string" } },
   },
   Student: {
     type: "object",
     properties: {
-      id: { type: "integer" },
+      id: uuid(),
       studentCode: { type: "string", description: "MSSV" },
       fullName: { type: "string" },
       email: nullable("string"),
       company: nullable("string"),
       term: nullable("string", { examples: ["2026-HK1"] }),
-      userId: nullable("integer"),
-      supervisorId: nullable("integer", { description: "Giảng viên hướng dẫn (users.id)" }),
+      userId: nullable("string", { format: "uuid" }),
+      supervisorId: nullable("string", { format: "uuid", description: "Giảng viên hướng dẫn (users.id)" }),
       createdAt: { type: "string", format: "date-time" },
     },
   },
@@ -62,10 +82,10 @@ const schemas = {
     type: "object",
     description: "Một lần upload; bản mới nhất của (sinh viên, biểu mẫu) là bản đang dùng.",
     properties: {
-      id: { type: "integer" },
-      studentId: { type: "integer" },
+      id: uuid(),
+      studentId: uuid(),
       formType: ref("FormType"),
-      uploadedById: { type: "integer" },
+      uploadedById: uuid(),
       originalName: { type: "string" },
       pdfPath: { type: "string", description: "Tương đối so với STORAGE_DIR" },
       outDir: { type: "string" },
@@ -77,7 +97,7 @@ const schemas = {
       scanSeconds: nullable("number"),
       scannedAt: nullable("string", { format: "date-time" }),
       reviewStatus: ref("ReviewStatus"),
-      reviewedById: nullable("integer"),
+      reviewedById: nullable("string", { format: "uuid" }),
       reviewedAt: nullable("string", { format: "date-time" }),
       reviewNote: nullable("string"),
       createdAt: { type: "string", format: "date-time" },
@@ -100,24 +120,16 @@ const schemas = {
       },
     ],
   },
-  Answer: {
-    type: "object",
-    description: "Một câu chọn 1 (q1..q12, overall) hoặc một hàng bảng (q13.attendance, skills.s3...).",
-    properties: {
-      id: { type: "integer" },
-      submissionId: { type: "integer" },
-      questionId: { type: "string", examples: ["q4", "q13.attendance", "skills.s3"] },
-      questionTitle: { type: "string" },
-      machineValue: nullable("string", { description: "Máy đọc được (null = không thấy dấu / nhiều dấu)" }),
-      machineIndex: nullable("integer", { description: "1-based: hạng lựa chọn (M02) hoặc điểm cột (bảng)" }),
-      value: nullable("string", { description: "Giá trị đang dùng (máy hoặc giảng viên đã sửa)" }),
-      valueIndex: nullable("integer"),
-      needsReview: { type: "boolean" },
-      flags: { type: "array", items: {}, description: "Cờ của câu (no_answer, unsure_box, blurry_page...)" },
-      page: nullable("integer"),
-      corrected: { type: "boolean" },
-    },
-  },
+  M02Answers: answersSchema(
+    "Bảng m02_answers: 1 dòng / bản nộp M02, giá trị = nhãn chữ của lựa chọn được đánh dấu (null = máy không đọc được).",
+    M02_QUESTIONS,
+    "string",
+  ),
+  M03Answers: answersSchema(
+    "Bảng m03_answers: 1 dòng / bản nộp M03, giá trị = điểm 1..5 (null = máy không đọc được).",
+    M03_QUESTIONS,
+    "integer",
+  ),
 };
 
 const paths = {
@@ -199,7 +211,7 @@ const paths = {
               properties: {
                 file: { type: "string", format: "binary", description: "File PDF" },
                 formType: ref("FormType"),
-                studentId: { type: "integer", description: "Chỉ khi khoa upload hộ (UPLOAD_ROLES có STAFF)" },
+                studentId: uuid({ description: "Chỉ khi khoa upload hộ (UPLOAD_ROLES có STAFF)" }),
               },
             },
           },
@@ -247,7 +259,13 @@ const paths = {
         200: json(
           {
             type: "object",
-            properties: { submission: ref("SubmissionDetail"), answers: { type: "array", items: ref("Answer") } },
+            properties: {
+              submission: ref("SubmissionDetail"),
+              answers: {
+                oneOf: [ref("M02Answers"), ref("M03Answers"), { type: "null" }],
+                description: "Theo formType của bản nộp; null khi chưa quét xong",
+              },
+            },
           },
           "OK",
         ),

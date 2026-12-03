@@ -2,6 +2,7 @@
 // Ném HttpError khi sai quyền / sai dữ liệu; không biết gì về request/response.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 import { config } from "../config";
 import { prisma } from "../config/database";
 import type { SessionUser } from "../types";
@@ -11,7 +12,7 @@ import { enqueue } from "./scanQueue.service";
 
 export interface NewSubmission {
   formType: "M02" | "M03";
-  studentId?: number | undefined; // bắt buộc khi khoa upload hộ
+  studentId?: string | undefined; // bắt buộc khi khoa upload hộ
   originalName: string;
   pdf: Buffer;
 }
@@ -61,22 +62,27 @@ export function listSubmissions(user: SessionUser) {
 }
 
 /** Bản nộp kèm sinh viên; 404 nếu không có hoặc không được xem (không lộ là có tồn tại). */
-export async function getVisibleSubmission(user: SessionUser, id: number) {
-  const sub = Number.isInteger(id)
+export async function getVisibleSubmission(user: SessionUser, id: string) {
+  // id sai định dạng UUID -> 404 như không tồn tại (Postgres sẽ báo lỗi nếu đưa chuỗi bất kỳ vào cột uuid)
+  const sub = z.uuid().safeParse(id).success
     ? await prisma.submission.findUnique({ where: { id }, include: { student: true } })
     : null;
   if (!sub || !canSeeStudent(user, sub.student)) throw notFound();
   return sub;
 }
 
-export async function getSubmissionDetail(user: SessionUser, id: number) {
+export async function getSubmissionDetail(user: SessionUser, id: string) {
   const submission = await getVisibleSubmission(user, id);
-  const answers = await prisma.answer.findMany({ where: { submissionId: id }, orderBy: { id: "asc" } });
+  // 1 dòng câu trả lời theo loại biểu mẫu; null khi chưa quét xong
+  const answers =
+    submission.formType === "M02"
+      ? await prisma.m02Answers.findUnique({ where: { submissionId: id } })
+      : await prisma.m03Answers.findUnique({ where: { submissionId: id } });
   return { submission, answers };
 }
 
 /** Đường dẫn tuyệt đối của ảnh trang / ảnh cắt; chặn "../" thoát khỏi thư mục kết quả, chỉ cho .jpg/.png. */
-export async function resolveResultFile(user: SessionUser, id: number, parts: string[]) {
+export async function resolveResultFile(user: SessionUser, id: string, parts: string[]) {
   const sub = await getVisibleSubmission(user, id);
   const outDir = path.resolve(config.storageDir, sub.outDir);
   const file = path.resolve(outDir, ...parts);

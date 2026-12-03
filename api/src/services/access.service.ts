@@ -12,7 +12,7 @@ export function studentScope(user: SessionUser) {
   return {};
 }
 
-export function canSeeStudent(user: SessionUser, s: { userId: number | null; supervisorId: number | null }) {
+export function canSeeStudent(user: SessionUser, s: { userId: string | null; supervisorId: string | null }) {
   if (user.role === "STAFF") return true;
   if (user.role === "STUDENT") return s.userId === user.id;
   return s.supervisorId === user.id;

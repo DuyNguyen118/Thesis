@@ -6,11 +6,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config";
 import { prisma } from "../config/database";
+import { toM02Row, toM03Row } from "./answers.mapping";
 
-const queue: number[] = [];
+const queue: string[] = []; // id bản nộp (UUID)
 let running = false;
 
-export function enqueue(submissionId: number) {
+export function enqueue(submissionId: string) {
   if (!queue.includes(submissionId)) queue.push(submissionId);
   void pump();
 }
@@ -74,7 +75,7 @@ function runExtract(args: string[]): Promise<{ code: number | null; stdout: stri
   });
 }
 
-async function scanOne(id: number) {
+async function scanOne(id: string) {
   const sub = await prisma.submission.findUnique({ where: { id } });
   if (!sub || sub.scanStatus === "DONE") return;
   await prisma.submission.update({ where: { id }, data: { scanStatus: "SCANNING", scanError: null } });
@@ -103,10 +104,22 @@ async function scanOne(id: number) {
     return;
   }
 
-  const answers = toAnswers(id, result);
+  // 1 dòng câu trả lời cho bản nộp (quét lại thì ghi đè; chỉ quét lại bản chưa DONE nên không mất phần giảng viên đã sửa)
+  let answers: Record<string, string | number | null>;
+  let saveAnswers;
+  if (sub.formType === "M02") {
+    const row = toM02Row(result);
+    answers = row;
+    saveAnswers = prisma.m02Answers.upsert({ where: { submissionId: id }, create: { submissionId: id, ...row }, update: row });
+  } else {
+    const row = toM03Row(result);
+    answers = row;
+    saveAnswers = prisma.m03Answers.upsert({ where: { submissionId: id }, create: { submissionId: id, ...row }, update: row });
+  }
+  const read = Object.values(answers).filter((v) => v !== null).length;
+
   await prisma.$transaction([
-    prisma.answer.deleteMany({ where: { submissionId: id } }),
-    prisma.answer.createMany({ data: answers }),
+    saveAnswers,
     prisma.submission.update({
       where: { id },
       data: {
@@ -121,53 +134,7 @@ async function scanOne(id: number) {
       },
     }),
   ]);
-  console.log(`Bản nộp ${id}: ${result.status}, ${answers.length} câu, ${result.elapsed_s}s`);
-}
-
-/** result.json -> một dòng answers cho mỗi câu chọn 1 / mỗi hàng bảng. */
-function toAnswers(submissionId: number, result: any) {
-  const rows: {
-    submissionId: number;
-    questionId: string;
-    questionTitle: string;
-    machineValue: string | null;
-    machineIndex: number | null;
-    value: string | null;
-    valueIndex: number | null;
-    needsReview: boolean;
-    flags: any;
-    page: number | null;
-  }[] = [];
-  for (const q of result.questions ?? []) {
-    if (q.type === "single") {
-      rows.push({
-        submissionId,
-        questionId: q.id,
-        questionTitle: q.title,
-        machineValue: q.answer ?? null,
-        machineIndex: q.answer_rank ?? null,
-        value: q.answer ?? null,
-        valueIndex: q.answer_rank ?? null,
-        needsReview: q.status === "review",
-        flags: q.flags ?? [],
-        page: q.pages?.[0] ?? null,
-      });
-    } else {
-      for (const r of q.rows ?? []) {
-        rows.push({
-          submissionId,
-          questionId: `${q.id}.${r.id}`,
-          questionTitle: `${q.title}: ${r.label}`,
-          machineValue: r.value ?? null,
-          machineIndex: r.score ?? null,
-          value: r.value ?? null,
-          valueIndex: r.score ?? null,
-          needsReview: r.status === "review",
-          flags: r.flags ?? [],
-          page: r.page ?? null,
-        });
-      }
-    }
-  }
-  return rows;
+  console.log(
+    `Bản nộp ${id}: ${result.status}, đọc được ${read}/${Object.keys(answers).length} câu, ${result.elapsed_s}s`,
+  );
 }

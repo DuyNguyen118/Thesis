@@ -37,7 +37,7 @@ Bộ quét Python (3 tầng):
 2. **Nhận dấu**: luật đo mực quyết định; CNN nhỏ (~80k tham số, CPU) chỉ *cứu* dấu luật bỏ sót.
 3. **Ghép câu hỏi** (`forms/*.json` + RapidFuzz): căn chỉnh giữ thứ tự giữa ô tìm được và lựa chọn chuẩn, gắn cờ câu có 0 / ≥ 2 dấu, trang mờ, thiếu ô…
 
-Dữ liệu: câu trả lời từng câu nằm ở bảng `answers` (query / sửa / xuất Excel), kết quả thô của máy giữ nguyên trong `submissions.result` (JSONB) để truy vết.
+Dữ liệu: mỗi bản nộp có **1 dòng câu trả lời**, mỗi câu một cột `q1, q2, …` đánh số liên tục theo thứ tự câu (hàng bảng tính là một câu): `m02_answers` (15 cột, nhãn chữ **đầy đủ** của lựa chọn: lấy theo thứ hạng máy chọn từ `labels` trong `forms/M02.json` (nguyên văn biểu mẫu), không lấy chữ OCR) và `m03_answers` (12 cột, điểm 1–5). Bảng ánh xạ câu → cột và tiêu đề câu nằm ở `api/src/services/answers.mapping.ts`. Giảng viên sửa thì lịch sử ghi vào `corrections`. Kết quả thô của máy (giá trị gốc, cờ, trang) giữ nguyên trong `submissions.result` (JSONB) để truy vết.
 
 ---
 
@@ -253,7 +253,7 @@ Thử bằng `curl`:
 ```bash
 curl -c /tmp/ck.txt -H "Content-Type: application/json" -d '{"email":"student@test.local","password":"Thesis@123"}' http://localhost:4000/api/auth/login
 curl -b /tmp/ck.txt -F "formType=M02" -F "file=@data/samples/Data1.1.pdf" http://localhost:4000/api/submissions
-curl -b /tmp/ck.txt http://localhost:4000/api/submissions/1      # sau ~30 giây: scanStatus DONE
+curl -b /tmp/ck.txt http://localhost:4000/api/submissions/<id>   # id (UUID) lấy từ response upload; sau ~30 giây: scanStatus DONE
 ```
 
 ---

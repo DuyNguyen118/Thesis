@@ -18,8 +18,9 @@ export function signToken(user: SessionUser): string {
   return jwt.sign(user, config.jwtSecret, { expiresIn: "8h" });
 }
 
-/** Đọc token; ném lỗi nếu sai chữ ký hoặc hết hạn. */
+/** Đọc token; ném lỗi nếu sai chữ ký, hết hạn, hoặc token cũ từ khi id còn là số. */
 export function verifyToken(token: string): SessionUser {
   const p = jwt.verify(token, config.jwtSecret) as SessionUser;
+  if (typeof p.id !== "string") throw new Error("Token cũ (id không phải UUID)");
   return { id: p.id, email: p.email, fullName: p.fullName, role: p.role };
 }

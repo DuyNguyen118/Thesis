@@ -1,7 +1,7 @@
 // /api/docs (Swagger UI) và /api/docs.json (OpenAPI thô, dùng cho Postman / sinh client)
 import { Router } from "express";
 import swaggerUi from "swagger-ui-express";
-import { openApiDocument } from "../docs/openapi";
+import { openApiDocument } from "@/docs/openapi";
 
 export const docsRoutes = Router();
 

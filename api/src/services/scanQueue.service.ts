@@ -4,12 +4,20 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { config } from "../config";
-import { prisma } from "../config/database";
-import { toM02Row, toM03Row } from "./answers.mapping";
+import { config } from "@/config";
+import { prisma } from "@/config/database";
+import { FormType } from "@/constants";
+import { toM02Row, toM03Row } from "@/services/answers.mapping";
 
 const queue: string[] = []; // id bản nộp (UUID)
 let running = false;
+
+// scanError được trả cho sinh viên / giảng viên: chỉ lưu câu dành cho người dùng, không lưu traceback / đường dẫn
+// trên máy chủ (chi tiết ghi ra console của server).
+const SCAN_ERROR_SYSTEM = "Lỗi hệ thống khi quét, vui lòng thử lại sau hoặc báo khoa";
+const SCAN_ERROR_BAD_PDF = "Không đọc được file PDF (file hỏng hoặc không đúng định dạng), vui lòng scan và nộp lại";
+const SCAN_ERROR_UNKNOWN_FORM = "Không nhận ra loại biểu mẫu";
+const EXIT_BAD_INPUT = 2; // extract.py: lỗi đầu vào (PDF hỏng / không mở được)
 
 export function enqueue(submissionId: string) {
   if (!queue.includes(submissionId)) queue.push(submissionId);
@@ -43,7 +51,7 @@ async function pump() {
       } catch (e) {
         console.error(`Quét bản nộp ${id} lỗi:`, e);
         await prisma.submission
-          .update({ where: { id }, data: { scanStatus: "FAILED", scanError: String((e as Error).message ?? e) } })
+          .update({ where: { id }, data: { scanStatus: "FAILED", scanError: SCAN_ERROR_SYSTEM } })
           .catch(() => undefined);
       }
     }
@@ -92,22 +100,18 @@ async function scanOne(id: string) {
     /* không có result.json: lỗi đầu vào / Python hỏng */
   }
   if (!result) {
-    const last = stdout.trim().split("\n").pop() ?? "";
-    let msg = stderr.trim().split("\n").slice(-3).join(" | ") || last || `mã thoát ${code}`;
-    try {
-      msg = JSON.parse(last).error ?? msg;
-    } catch {
-      /* dòng cuối không phải JSON */
-    }
-    await prisma.submission.update({ where: { id }, data: { scanStatus: "FAILED", scanError: msg.slice(0, 1000) } });
-    console.log(`Bản nộp ${id}: THẤT BẠI (${msg.slice(0, 120)})`);
+    // Chi tiết (dòng JSON {"error"} của extract.py, traceback) có đường dẫn trên máy chủ -> chỉ ghi log
+    const userMsg = code === EXIT_BAD_INPUT ? SCAN_ERROR_BAD_PDF : SCAN_ERROR_SYSTEM;
+    await prisma.submission.update({ where: { id }, data: { scanStatus: "FAILED", scanError: userMsg } });
+    const detail = [stdout.trim().split("\n").pop(), ...stderr.trim().split("\n").slice(-10)].filter(Boolean);
+    console.error(`Bản nộp ${id}: THẤT BẠI (mã thoát ${code})\n${detail.join("\n")}`);
     return;
   }
 
   // 1 dòng câu trả lời cho bản nộp (quét lại thì ghi đè; chỉ quét lại bản chưa DONE nên không mất phần giảng viên đã sửa)
   let answers: Record<string, string | number | null>;
   let saveAnswers;
-  if (sub.formType === "M02") {
+  if (sub.formType === FormType.M02) {
     const row = toM02Row(result);
     answers = row;
     saveAnswers = prisma.m02Answers.upsert({ where: { submissionId: id }, create: { submissionId: id, ...row }, update: row });
@@ -124,7 +128,7 @@ async function scanOne(id: string) {
       where: { id },
       data: {
         scanStatus: result.status === "failed" ? "FAILED" : "DONE",
-        scanError: result.status === "failed" ? "Không nhận ra loại biểu mẫu" : null,
+        scanError: result.status === "failed" ? SCAN_ERROR_UNKNOWN_FORM : null,
         result,
         detectedForm: result.detected_form ?? null,
         needsReview: result.status !== "ok",

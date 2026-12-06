@@ -1,6 +1,6 @@
 // /api/health
 import { Router } from "express";
-import * as health from "../controllers/health.controller";
+import * as health from "@/controllers/health.controller";
 
 export const healthRoutes = Router();
 

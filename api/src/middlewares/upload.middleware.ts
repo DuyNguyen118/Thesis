@@ -1,8 +1,8 @@
 // Nhận một file PDF (trường "file") vào bộ nhớ, giới hạn MAX_UPLOAD_MB. Kiểm tra nội dung %PDF ở service.
 import type { NextFunction, Request, Response } from "express";
 import multer from "multer";
-import { config } from "../config";
-import { badRequest } from "../utils/httpError";
+import { config } from "@/config";
+import { badRequest } from "@/utils";
 
 const singlePdf = multer({
   storage: multer.memoryStorage(),

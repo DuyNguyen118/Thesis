@@ -63,15 +63,17 @@ Thesis/
 │   └── src/
 │       ├── server.ts         #   điểm vào: listen + quét tiếp bản nộp dở
 │       ├── app.ts            #   ứng dụng Express: middleware chung -> /api -> 404 -> xử lý lỗi
-│       ├── config/           #   index.ts (biến môi trường), database.ts (PrismaClient)
-│       ├── routes/           #   index.ts gom /health, /auth, /submissions
-│       ├── middlewares/      #   auth, upload, validate (zod), error
+│       ├── config/           #   index.ts (đọc + kiểm tra .env bằng zod), database.ts (PrismaClient)
+│       ├── constants/        #   hằng số dùng chung: <chủ đề>.constant.ts, export ở index.ts (import "@/constants")
+│       ├── utils/            #   hàm dùng chung: <chủ đề>.util.ts, export ở index.ts (import "@/utils")
+│       ├── routes/           #   index.ts gom /health, /auth, /students, /submissions
+│       ├── middlewares/      #   auth, rateLimit, upload, validate (zod), error
 │       ├── validators/       #   schema zod cho body
 │       ├── docs/openapi.ts   #   spec OpenAPI → Swagger UI ở /api/docs
 │       ├── controllers/      #   đọc request đã kiểm tra -> gọi service -> response
 │       ├── services/         #   nghiệp vụ, phân quyền, hàng đợi quét (không biết HTTP)
-│       ├── types/, utils/    #   SessionUser, kiểu res.locals; HttpError
-│       └── scripts/seed.ts   #   tài khoản mẫu
+│       ├── types/            #   SessionUser, kiểu res.locals
+│       └── scripts/seed.ts   #   tài khoản mẫu (dev)
 ├── web/                      # Frontend Next.js 16
 ├── docs/                     # tài liệu làm việc riêng (không commit)
 ├── README.md
@@ -131,7 +133,7 @@ Làm **đúng thứ tự**: phải có `.env` trước `npm install`, vì `posti
 ```bash
 cd api
 cp .env.example .env                 # 1. tạo .env, sửa DATABASE_URL và JWT_SECRET
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   #    chuỗi cho JWT_SECRET
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"   #    chuỗi cho JWT_SECRET (≥ 32 ký tự)
 npm install                          # 2. cài gói + tự sinh Prisma Client (postinstall)
 npm run db:migrate                   # 3. tạo bảng (DB mới); DB đã có bảng: npx prisma migrate status
 npm run db:seed                      # 4. 3 tài khoản mẫu, mật khẩu Thesis@123 (chỉ DB mới)
@@ -140,15 +142,16 @@ npm run dev                          # 5. http://localhost:4000 ; kiểm tra: cu
 
 `api/.env` và `api/generated/` không nằm trong git. Mất `.env` thì tạo lại theo bước 1. Mất `generated/` thì chạy `npm run db:generate`, hoặc `npm install` cũng tự sinh lại.
 
-Biến trong `api/.env`:
+Biến trong `api/.env` (kiểm tra khi khởi động: sai / thiếu thì server dừng và báo tên biến):
 
 | Biến | Ý nghĩa | Mặc định |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | Kết nối PostgreSQL | |
-| `JWT_SECRET` | Khóa ký phiên đăng nhập | (bắt buộc) |
+| `DATABASE_URL` | Kết nối PostgreSQL | (bắt buộc) |
+| `JWT_SECRET` | Khóa ký phiên đăng nhập, ≥ 32 ký tự | (bắt buộc) |
+| `NODE_ENV` | `development` / `production`. Bỏ trống: `npm run dev` = development, `npm start` (bản build) = production | tự nhận |
 | `PORT`, `WEB_ORIGIN` | Cổng API, địa chỉ web được gọi API | `4000`, `http://localhost:3000` |
 | `PYTHON`, `EXTRACT_SCRIPT`, `STORAGE_DIR` | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../scanner/extract.py`, `../storage` |
-| `UPLOAD_ROLES` | Vai trò được upload (đã chốt: sinh viên tự nộp; thêm `STAFF` nếu cần khoa upload hộ) | `STUDENT` |
+| `UPLOAD_ROLES` | Vai trò được upload, phân cách bằng dấu phẩy (`STUDENT`, `LECTURER`, `STAFF`; đã chốt: sinh viên tự nộp) | `STUDENT` |
 | `MAX_UPLOAD_MB`, `SCAN_TIMEOUT_S` | Giới hạn file, thời gian quét tối đa | `30`, `300` |
 
 Tài khoản mẫu (`npm run db:seed`):
@@ -230,16 +233,21 @@ Câu người điền bỏ trống thật: thêm `"known_blank": ["<câu>"]` ho�
 
 ## 5. Backend API
 
-Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `httpOnly`; các route khác cần cookie này.
+Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `httpOnly`; các route khác cần cookie này. Lỗi luôn có dạng `{ error, details? }` (`details` chỉ ra trường sai khi body sai định dạng).
 
-**Tài liệu API (Swagger):** mở <http://localhost:4000/api/docs> khi `npm run dev`. Bấm **Try it out** ở `POST /auth/login` để đăng nhập, sau đó các request khác tự gửi cookie. Spec OpenAPI thô ở `/api/docs.json` (import được vào Postman). Swagger **tắt khi `NODE_ENV=production`** (trả 404). Spec nằm ở `api/src/docs/openapi.ts`, nên khi thêm hoặc đổi route nhớ sửa cả file này. Body request lấy từ schema zod trong `validators/`.
+**Tài liệu API (Swagger):** mở <http://localhost:4000/api/docs> khi `npm run dev`. Bấm **Try it out** ở `POST /auth/login` để đăng nhập, sau đó các request khác tự gửi cookie. Spec OpenAPI thô ở `/api/docs.json` (import được vào Postman). Swagger **tắt ở production** (trả 404). Spec nằm ở `api/src/docs/openapi.ts`, nên khi thêm hoặc đổi route nhớ sửa cả file này. Body request lấy từ schema zod trong `validators/`.
+
+**Phiên đăng nhập:** token chỉ mang id + `sessionVersion`; người dùng được đọc lại từ DB mỗi request. Đổi mật khẩu / khoa đặt lại mật khẩu → mọi phiên cũ hết hiệu lực ngay; tài khoản bị khóa (`is_active = false`) → bị đăng xuất ngay. Tài khoản còn mật khẩu tạm (`mustChangePassword`) chỉ gọi được `/auth/me`, `/auth/change-password`, `/auth/logout`. Đăng nhập / đổi mật khẩu sai 5 lần → khóa 15 phút (429).
 
 | Phương thức | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :--- | :--- |
-| GET | `/health` | – | Kiểm tra server + database |
+| GET | `/health` | – | `{ ok, db: "up" }`; 503 khi mất kết nối DB |
 | POST | `/auth/login` | – | `{email, password}` → cookie phiên (8 giờ) |
-| POST | `/auth/logout` | – | Xóa cookie |
+| POST | `/auth/logout` | – | Xóa cookie (204) |
 | GET | `/auth/me` | đăng nhập | Người dùng hiện tại |
+| POST | `/auth/change-password` | đăng nhập | `{currentPassword, newPassword}` → bỏ mật khẩu tạm, thu hồi mọi phiên cũ, cấp cookie mới |
+| POST | `/students` | STAFF | Nhập danh sách sinh viên → tài khoản + mật khẩu tạm (≤ 500 / lần) |
+| POST | `/students/:id/reset-password` | STAFF | Mật khẩu tạm mới, thu hồi mọi phiên của sinh viên |
 | POST | `/submissions` | `UPLOAD_ROLES` | Upload multipart: `file` (PDF), `formType` (M02/M03), `studentId` (khi khoa upload hộ) → vào hàng đợi quét |
 | GET | `/submissions` | đăng nhập | Danh sách bản nộp được xem |
 | GET | `/submissions/:id` | đăng nhập | Chi tiết + câu trả lời + `result` |

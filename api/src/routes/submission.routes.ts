@@ -1,10 +1,10 @@
 // /api/submissions  (mọi route cần đăng nhập; phạm vi xem do access.service quyết định)
 import { Router } from "express";
-import * as submissions from "../controllers/submission.controller";
-import { requireAuth } from "../middlewares/auth.middleware";
-import { uploadPdf } from "../middlewares/upload.middleware";
-import { validateBody } from "../middlewares/validate.middleware";
-import { uploadSchema } from "../validators/submission.validator";
+import * as submissions from "@/controllers/submission.controller";
+import { requireAuth } from "@/middlewares/auth.middleware";
+import { uploadPdf } from "@/middlewares/upload.middleware";
+import { validateBody } from "@/middlewares/validate.middleware";
+import { uploadSchema } from "@/validators/submission.validator";
 
 export const submissionRoutes = Router();
 submissionRoutes.use(requireAuth);

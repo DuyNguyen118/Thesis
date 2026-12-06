@@ -1,12 +1,30 @@
 // /api/auth
 import { Router } from "express";
-import * as auth from "../controllers/auth.controller";
-import { requireAuth } from "../middlewares/auth.middleware";
-import { validateBody } from "../middlewares/validate.middleware";
-import { loginSchema } from "../validators/auth.validator";
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH } from "@/constants";
+import * as auth from "@/controllers/auth.controller";
+import { currentUser, requireAuthAllowTempPassword } from "@/middlewares/auth.middleware";
+import { limitFailedAttempts } from "@/middlewares/rateLimit.middleware";
+import { validateBody } from "@/middlewares/validate.middleware";
+import { changePasswordSchema, loginSchema } from "@/validators/auth.validator";
 
 export const authRoutes = Router();
 
-authRoutes.post("/login", validateBody(loginSchema, "Email hoặc mật khẩu không hợp lệ"), auth.login);
+// Sai 5 lần -> khóa 15 phút. Login đếm theo IP + email (sinh viên chung mạng trường không khóa lẫn nhau);
+// đổi mật khẩu đếm theo tài khoản.
+const loginLimit = limitFailedAttempts("login", (req) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  return `${req.ip ?? "?"}:${email}`;
+});
+const changePasswordLimit = limitFailedAttempts("change-password", (_req, res) => currentUser(res).id);
+
+authRoutes.post("/login", loginLimit, validateBody(loginSchema, "Email hoặc mật khẩu không hợp lệ"), auth.login);
 authRoutes.post("/logout", auth.logout);
-authRoutes.get("/me", requireAuth, auth.me);
+// 2 route này vẫn dùng được khi còn mật khẩu tạm (giao diện đọc user.mustChangePassword để chuyển sang trang đổi mật khẩu)
+authRoutes.get("/me", requireAuthAllowTempPassword, auth.me);
+authRoutes.post(
+  "/change-password",
+  requireAuthAllowTempPassword,
+  changePasswordLimit,
+  validateBody(changePasswordSchema, `Mật khẩu mới cần từ ${PASSWORD_MIN_LENGTH} ký tự, tối đa ${PASSWORD_MAX_BYTES} byte`),
+  auth.changePassword,
+);

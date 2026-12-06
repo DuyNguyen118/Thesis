@@ -2,13 +2,28 @@
 // Body request lấy từ chính schema zod trong validators/ để tài liệu không lệch với kiểm tra thật.
 // Khi thêm / đổi route: sửa `paths` bên dưới.
 import { z } from "zod";
-import { config } from "../config";
-import { M02_QUESTIONS, M03_QUESTIONS } from "../services/answers.mapping";
-import { loginSchema } from "../validators/auth.validator";
-import { uploadSchema } from "../validators/submission.validator";
+import { config } from "@/config";
+import {
+  AUTH_LOCK_WINDOW_MS,
+  AUTH_MAX_FAILED_ATTEMPTS,
+  FormType,
+  MAX_STUDENTS_PER_REQUEST,
+  PASSWORD_LENGTH,
+  PASSWORD_MAX_BYTES,
+  PASSWORD_MIN_LENGTH,
+  ReviewStatus,
+  Role,
+  ScanStatus,
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_MS,
+} from "@/constants";
+import { M02_QUESTIONS, M03_QUESTIONS } from "@/services/answers.mapping";
+import { changePasswordSchema, loginSchema } from "@/validators/auth.validator";
+import { createStudentsSchema } from "@/validators/student.validator";
 
 function jsonSchema(schema: z.ZodType) {
-  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;
+  // io "input": mô tả dữ liệu client gửi lên (trước chuẩn hóa), và không lỗi nếu schema có .transform()
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
   return rest;
 }
 
@@ -30,7 +45,16 @@ function answersSchema(
   return { type: "object", description, properties };
 }
 
-const unauthorized = error("Chưa đăng nhập / phiên hết hạn");
+const unauthorized = error("Chưa đăng nhập / phiên hết hạn / phiên cũ đã bị thu hồi (mật khẩu đã đổi)");
+const tempPasswordForbidden = error("Còn dùng mật khẩu tạm: phải đổi mật khẩu trước (hoặc vai trò không được phép)");
+const LOCK_MINUTES = AUTH_LOCK_WINDOW_MS / 60_000;
+const tooManyAttempts = {
+  ...error(`Sai ${AUTH_MAX_FAILED_ATTEMPTS} lần -> khóa ${LOCK_MINUTES} phút`),
+  headers: { "Retry-After": { schema: { type: "integer" }, description: "Số giây còn bị khóa" } },
+};
+const setCookie = {
+  "Set-Cookie": { schema: { type: "string" }, description: `${SESSION_COOKIE_NAME}=<JWT>; HttpOnly; SameSite=Lax` },
+};
 const idParam = {
   name: "id",
   in: "path",
@@ -43,21 +67,38 @@ const schemas = {
   Error: {
     type: "object",
     required: ["error"],
-    properties: { error: { type: "string", examples: ["Không tìm thấy"] } },
+    properties: {
+      error: { type: "string", examples: ["Không tìm thấy"] },
+      details: {
+        type: "array",
+        description: "Chỉ có khi body sai định dạng: trường nào sai",
+        items: {
+          type: "object",
+          properties: {
+            path: { type: "string", examples: ["students.3.email"] },
+            message: { type: "string" },
+          },
+        },
+      },
+    },
   },
-  Role: { type: "string", enum: ["STUDENT", "LECTURER", "STAFF"] },
-  FormType: { type: "string", enum: uploadSchema.shape.formType.options },
-  ScanStatus: { type: "string", enum: ["QUEUED", "SCANNING", "DONE", "FAILED"] },
-  ReviewStatus: { type: "string", enum: ["PENDING", "APPROVED", "REJECTED"] },
+  Role: { type: "string", enum: Object.values(Role) },
+  FormType: { type: "string", enum: Object.values(FormType) },
+  ScanStatus: { type: "string", enum: Object.values(ScanStatus) },
+  ReviewStatus: { type: "string", enum: Object.values(ReviewStatus) },
   User: {
     type: "object",
-    description: "Người dùng của phiên đăng nhập (nội dung JWT).",
-    required: ["id", "email", "fullName", "role"],
+    description: "Người dùng đang đăng nhập (đọc từ DB mỗi request).",
+    required: ["id", "email", "fullName", "role", "mustChangePassword"],
     properties: {
       id: uuid(),
       email: { type: "string", format: "email" },
       fullName: { type: "string" },
       role: ref("Role"),
+      mustChangePassword: {
+        type: "boolean",
+        description: "true = đang dùng mật khẩu tạm; mọi API trừ /auth/me, /auth/change-password, /auth/logout trả 403",
+      },
     },
   },
   StudentBrief: {
@@ -78,6 +119,22 @@ const schemas = {
       createdAt: { type: "string", format: "date-time" },
     },
   },
+  StudentCredentials: {
+    type: "object",
+    description: "Tài khoản + mật khẩu tạm khoa phát cho sinh viên (tạo mới / đặt lại mật khẩu).",
+    required: ["id", "studentCode", "fullName", "email", "userId", "password"],
+    properties: {
+      id: uuid({ description: "students.id" }),
+      studentCode: { type: "string" },
+      fullName: { type: "string" },
+      email: { type: "string", format: "email", description: "Email đăng nhập" },
+      userId: uuid({ description: "users.id (role STUDENT)" }),
+      password: {
+        type: "string",
+        description: `Mật khẩu tạm ${PASSWORD_LENGTH} ký tự; chỉ trả về một lần, DB chỉ lưu hash`,
+      },
+    },
+  },
   Submission: {
     type: "object",
     description: "Một lần upload; bản mới nhất của (sinh viên, biểu mẫu) là bản đang dùng.",
@@ -87,10 +144,8 @@ const schemas = {
       formType: ref("FormType"),
       uploadedById: uuid(),
       originalName: { type: "string" },
-      pdfPath: { type: "string", description: "Tương đối so với STORAGE_DIR" },
-      outDir: { type: "string" },
       scanStatus: ref("ScanStatus"),
-      scanError: nullable("string"),
+      scanError: nullable("string", { description: "Câu báo lỗi cho người dùng khi scanStatus = FAILED" }),
       detectedForm: nullable("string"),
       needsReview: { type: "boolean" },
       toReview: { type: "integer", description: "Số câu cần giảng viên xem lại" },
@@ -140,16 +195,12 @@ const paths = {
       security: [],
       responses: {
         200: json(
-          {
-            type: "object",
-            properties: {
-              ok: { type: "boolean" },
-              db: { type: "string" },
-              dbUser: { type: "string" },
-              users: { type: "integer" },
-            },
-          },
+          { type: "object", properties: { ok: { type: "boolean" }, db: { type: "string", enum: ["up"] } } },
           "Server và database hoạt động",
+        ),
+        503: json(
+          { type: "object", properties: { ok: { type: "boolean" }, db: { type: "string", enum: ["down"] } } },
+          "Không kết nối được database",
         ),
       },
     },
@@ -157,8 +208,11 @@ const paths = {
   "/auth/login": {
     post: {
       tags: ["Đăng nhập"],
-      summary: "Đăng nhập, nhận cookie phiên (8 giờ)",
-      description: `Đặt cookie httpOnly \`${config.cookieName}\`. Đăng nhập ngay trong Swagger UI là các request sau tự gửi cookie.`,
+      summary: `Đăng nhập, nhận cookie phiên (${SESSION_MAX_AGE_MS / 3_600_000} giờ)`,
+      description:
+        `Đặt cookie httpOnly \`${SESSION_COOKIE_NAME}\`. Đăng nhập ngay trong Swagger UI là các request sau tự gửi cookie. ` +
+        "`user.mustChangePassword = true` (tài khoản khoa vừa tạo / vừa đặt lại mật khẩu): giao diện phải chuyển ngay " +
+        `sang đổi mật khẩu, mọi API khác trả 403. Sai ${AUTH_MAX_FAILED_ATTEMPTS} lần (theo IP + email) -> khóa ${LOCK_MINUTES} phút.`,
       security: [],
       requestBody: {
         required: true,
@@ -172,10 +226,11 @@ const paths = {
       responses: {
         200: {
           ...json({ type: "object", properties: { user: ref("User") } }, "Đăng nhập thành công"),
-          headers: { "Set-Cookie": { schema: { type: "string" }, description: `${config.cookieName}=<JWT>; HttpOnly` } },
+          headers: setCookie,
         },
         400: error("Email hoặc mật khẩu không hợp lệ (sai định dạng)"),
         401: error("Sai email hoặc mật khẩu"),
+        429: tooManyAttempts,
       },
     },
   },
@@ -184,7 +239,35 @@ const paths = {
       tags: ["Đăng nhập"],
       summary: "Đăng xuất (xóa cookie)",
       security: [],
-      responses: { 200: json({ type: "object", properties: { ok: { type: "boolean" } } }, "Đã xóa cookie") },
+      responses: { 204: { description: "Đã xóa cookie" } },
+    },
+  },
+  "/auth/change-password": {
+    post: {
+      tags: ["Đăng nhập"],
+      summary: "Đổi mật khẩu của chính mình (cả khi còn mật khẩu tạm)",
+      description:
+        "Thành công: bỏ cờ mustChangePassword, **mọi phiên cũ trên mọi máy hết hiệu lực**, cookie phiên mới được cấp lại. " +
+        `Mật khẩu mới từ ${PASSWORD_MIN_LENGTH} ký tự, tối đa ${PASSWORD_MAX_BYTES} byte, khác mật khẩu cũ. ` +
+        `Sai ${AUTH_MAX_FAILED_ATTEMPTS} lần -> khóa ${LOCK_MINUTES} phút.`,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: jsonSchema(changePasswordSchema),
+            example: { currentPassword: "<mật khẩu hiện tại>", newPassword: "<mật khẩu mới, ≥ 8 ký tự>" },
+          },
+        },
+      },
+      responses: {
+        200: {
+          ...json({ type: "object", properties: { user: ref("User") } }, "Đã đổi, cookie mới"),
+          headers: setCookie,
+        },
+        400: error("Mật khẩu mới sai độ dài / trùng mật khẩu cũ / mật khẩu hiện tại không đúng"),
+        401: unauthorized,
+        429: tooManyAttempts,
+      },
     },
   },
   "/auth/me": {
@@ -192,6 +275,59 @@ const paths = {
       tags: ["Đăng nhập"],
       summary: "Người dùng hiện tại",
       responses: { 200: json({ type: "object", properties: { user: ref("User") } }, "OK"), 401: unauthorized },
+    },
+  },
+  "/students": {
+    post: {
+      tags: ["Sinh viên"],
+      summary: "Khoa nhập danh sách sinh viên → tạo tài khoản với mật khẩu ngẫu nhiên",
+      description:
+        `Chỉ STAFF, tối đa ${MAX_STUDENTS_PER_REQUEST} sinh viên / lần. Tài khoản mới có mustChangePassword = true. ` +
+        "MSSV chuyển thành chữ hoa, email chữ thường. Cả lô trong 1 transaction: " +
+        "trùng trong danh sách (400), MSSV / email đã có (409) hoặc supervisorId không phải giảng viên (400) " +
+        "thì không tạo ai. Body sai định dạng: `details` chỉ ra dòng / trường sai. " +
+        "Mật khẩu tạm chỉ có trong response này (`Cache-Control: no-store`).",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: jsonSchema(createStudentsSchema),
+            example: {
+              students: [
+                { studentCode: "ITITIU00002", fullName: "Nguyễn Văn A", email: "a@test.local", term: "2026-HK1" },
+              ],
+            },
+          },
+        },
+      },
+      responses: {
+        201: json(
+          { type: "object", properties: { students: { type: "array", items: ref("StudentCredentials") } } },
+          "Đã tạo, kèm mật khẩu tạm",
+        ),
+        400: error("Body sai định dạng / trùng trong danh sách / supervisorId không hợp lệ"),
+        401: unauthorized,
+        403: tempPasswordForbidden,
+        409: error("MSSV hoặc email đã tồn tại"),
+      },
+    },
+  },
+  "/students/{id}/reset-password": {
+    post: {
+      tags: ["Sinh viên"],
+      summary: "Khoa đặt lại mật khẩu cho sinh viên → mật khẩu tạm mới",
+      description:
+        "Chỉ STAFF. Mật khẩu cũ và **mọi phiên sinh viên đang đăng nhập** hết hiệu lực ngay; tài khoản bật lại " +
+        "mustChangePassword nên sinh viên phải đổi ở lần đăng nhập sau. " +
+        "Mật khẩu tạm chỉ có trong response này (`Cache-Control: no-store`).",
+      parameters: [{ ...idParam, description: "ID sinh viên (students.id, UUID; sai định dạng -> 404)" }],
+      responses: {
+        200: json({ type: "object", properties: { student: ref("StudentCredentials") } }, "Đã đặt lại, kèm mật khẩu tạm"),
+        400: error("Sinh viên chưa có tài khoản đăng nhập"),
+        401: unauthorized,
+        403: tempPasswordForbidden,
+        404: error("Không tìm thấy sinh viên"),
+      },
     },
   },
   "/submissions": {
@@ -219,9 +355,10 @@ const paths = {
       },
       responses: {
         201: json({ type: "object", properties: { submission: ref("Submission") } }, "Đã nhận, scanStatus = QUEUED"),
-        400: error("Thiếu file / không phải PDF / formType sai / file quá lớn"),
+        400: error("Thiếu file / không phải PDF / formType sai"),
         401: unauthorized,
-        403: error("Vai trò không được upload, hoặc không có quyền với sinh viên này"),
+        403: error("Còn mật khẩu tạm / vai trò không được upload / không có quyền với sinh viên này"),
+        413: error(`File quá ${config.maxUploadMb} MB`),
       },
     },
     get: {
@@ -313,19 +450,20 @@ export const openApiDocument = {
     version: "1.0.0",
     description:
       "Sinh viên upload bản scan M02/M03 → máy quét (scanner/extract.py) → giảng viên hướng dẫn xem, sửa, duyệt.\n\n" +
-      "Mọi lỗi trả về `{ error }`. Tài khoản mẫu (`npm run db:seed`): `student@test.local`, `lecturer@test.local`, " +
+      "Mọi lỗi trả về `{ error, details? }`. Tài khoản mẫu (`npm run db:seed`): `student@test.local`, `lecturer@test.local`, " +
       "`staff@test.local`, mật khẩu `Thesis@123`.",
   },
   servers: [{ url: "/api" }],
   tags: [
     { name: "Hệ thống" },
     { name: "Đăng nhập" },
+    { name: "Sinh viên", description: "Không có đăng ký tự do: khoa tạo tài khoản sinh viên" },
     { name: "Bản nộp", description: "Phạm vi xem do services/access.service.ts quyết định" },
   ],
   security: [{ cookieAuth: [] }],
   components: {
     securitySchemes: {
-      cookieAuth: { type: "apiKey", in: "cookie", name: config.cookieName, description: "Đặt bởi POST /auth/login" },
+      cookieAuth: { type: "apiKey", in: "cookie", name: SESSION_COOKIE_NAME, description: "Đặt bởi POST /auth/login" },
     },
     schemas,
   },

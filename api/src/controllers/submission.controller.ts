@@ -1,14 +1,14 @@
 // Controller bản nộp: file và body đã được uploadPdf + validateBody kiểm tra; gọi service, trả response.
 import type { Request, Response } from "express";
-import { currentUser } from "../middlewares/auth.middleware";
-import { queueState } from "../services/scanQueue.service";
+import { currentUser } from "@/middlewares/auth.middleware";
+import { queueState } from "@/services/scanQueue.service";
 import {
   createSubmission,
   getSubmissionDetail,
   listSubmissions,
   resolveResultFile,
-} from "../services/submission.service";
-import type { UploadBody } from "../validators/submission.validator";
+} from "@/services/submission.service";
+import type { UploadBody } from "@/validators/submission.validator";
 
 export async function upload(req: Request, res: Response) {
   const body = req.body as UploadBody;

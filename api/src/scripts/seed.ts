@@ -1,13 +1,20 @@
 // Tạo tài khoản mẫu cho môi trường dev. Chạy lại nhiều lần không bị trùng (upsert theo email / MSSV).
 //   npm run db:seed
-import bcrypt from "bcrypt";
-import { prisma } from "../config/database";
-import type { Role } from "../types";
+import { config } from "@/config";
+import { prisma } from "@/config/database";
+import { Role } from "@/constants";
+import { hashPassword } from "@/utils";
 
 const DEV_PASSWORD = "Thesis@123";
 
+// mật khẩu mẫu ai cũng biết: không bao giờ tạo trên máy chủ thật
+if (config.isProd) {
+  console.error("Không chạy seed ở production (NODE_ENV=production).");
+  process.exit(1);
+}
+
 async function upsertUser(email: string, fullName: string, role: Role) {
-  const passwordHash = await bcrypt.hash(DEV_PASSWORD, 10);
+  const passwordHash = await hashPassword(DEV_PASSWORD);
   return prisma.user.upsert({
     where: { email },
     update: { fullName, role },
@@ -16,9 +23,9 @@ async function upsertUser(email: string, fullName: string, role: Role) {
 }
 
 async function main() {
-  const lecturer = await upsertUser("lecturer@test.local", "Giảng viên Mẫu", "LECTURER");
-  await upsertUser("staff@test.local", "Cán bộ Khoa", "STAFF");
-  const studentUser = await upsertUser("student@test.local", "Sinh viên Mẫu", "STUDENT");
+  const lecturer = await upsertUser("lecturer@test.local", "Giảng viên Mẫu", Role.LECTURER);
+  await upsertUser("staff@test.local", "Cán bộ Khoa", Role.STAFF);
+  const studentUser = await upsertUser("student@test.local", "Sinh viên Mẫu", Role.STUDENT);
 
   await prisma.student.upsert({
     where: { studentCode: "ITITIU00001" },

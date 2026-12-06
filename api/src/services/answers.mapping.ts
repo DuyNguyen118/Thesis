@@ -4,7 +4,7 @@
 // Đổi danh sách ở đây thì sửa cả model M02Answers / M03Answers trong prisma/schema.prisma.
 import fs from "node:fs";
 import path from "node:path";
-import { config } from "../config";
+import { config } from "@/config";
 
 export const M02_QUESTIONS = [
   { column: "q1", source: "q1", title: "Fulfilment of internship objectives" },

@@ -8,9 +8,9 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
-import { config } from "./config";
-import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
-import { apiRoutes } from "./routes";
+import { config } from "@/config";
+import { errorHandler, notFoundHandler } from "@/middlewares/error.middleware";
+import { apiRoutes } from "@/routes";
 
 export const app = express();
 

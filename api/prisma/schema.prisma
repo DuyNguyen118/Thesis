@@ -29,6 +29,11 @@ model User {
   fullName     String   @map("full_name")
   role         Role
   isActive     Boolean  @default(true) @map("is_active")
+  // true khi đang dùng mật khẩu tạm (khoa tạo tài khoản): API chặn mọi thứ trừ /auth/me, /auth/change-password, /auth/logout
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  passwordChangedAt  DateTime? @map("password_changed_at")
+  // Số phiên bản phiên đăng nhập, nằm trong JWT. Tăng khi đổi / đặt lại mật khẩu -> mọi token cũ hết hiệu lực ngay.
+  sessionVersion     Int       @default(0) @map("session_version")
   createdAt    DateTime @default(now()) @map("created_at")
 
   student     Student?     @relation("StudentAccount")

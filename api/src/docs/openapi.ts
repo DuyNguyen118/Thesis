@@ -255,7 +255,7 @@ const paths = {
         content: {
           "application/json": {
             schema: jsonSchema(changePasswordSchema),
-            example: { currentPassword: "Thesis@123", newPassword: "MatKhauMoi@2026" },
+            example: { currentPassword: "<mật khẩu hiện tại>", newPassword: "<mật khẩu mới, ≥ 8 ký tự>" },
           },
         },
       },

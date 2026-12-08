@@ -1,5 +1,6 @@
 {
   "tailwindCSS.experimental.configFile": "web/src/app/globals.css",
+  "tailwindCSS.lint.suggestCanonicalClasses": "ignore",
   "files.associations": {
     "*.css": "tailwindcss"
   },

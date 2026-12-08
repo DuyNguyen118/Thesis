@@ -1,0 +1,15 @@
+/*
+ * Màu sắc (light mode).
+ * Mỗi @utility là một class dùng thẳng trong className, ví dụ className="bg-base text-default".
+ */
+
+/* Nền */
+@utility bg-base    { background-color: #ffffff; }
+@utility bg-dark    { background-color: #000000; }
+@utility bg-primary { background-color: #2563eb; }
+
+/* Chữ */
+@utility text-default     { color: #000000; }
+@utility text-description { color: #6b7280; }
+@utility text-tertiary    { color: #9ca3af; }
+@utility text-primary     { color: #2563eb; }

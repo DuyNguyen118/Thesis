@@ -1,0 +1,30 @@
+/*
+ * Kiểu chữ.
+ *   --font-<tên> → class font-<tên> (--font-sans cũng là font mặc định của <html>)
+ *   --text-<tên> → class text-<tên> (cỡ chữ + line-height)
+ *
+ * Độ đậm không gắn vào cỡ chữ, set riêng bằng font-[400], font-[500], font-[600], font-[700].
+ * Ví dụ: <p className="text-body-md font-[500]">
+ */
+
+@theme {
+  /* Font */
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
+
+  /* Body: nội dung đoạn văn */
+  --text-body-lg: 1rem;             /* 16px */
+  --text-body-lg--line-height: 1.5rem;
+  --text-body-md: 0.875rem;         /* 14px */
+  --text-body-md--line-height: 1.25rem;
+  --text-body-sm: 0.75rem;          /* 12px */
+  --text-body-sm--line-height: 1rem;
+
+  /* Caption: chú thích, ghi chú nhỏ, metadata */
+  --text-caption-lg: 0.75rem;       /* 12px */
+  --text-caption-lg--line-height: 1rem;
+  --text-caption-md: 0.6875rem;     /* 11px */
+  --text-caption-md--line-height: 0.875rem;
+  --text-caption-sm: 0.625rem;      /* 10px */
+  --text-caption-sm--line-height: 0.875rem;
+}

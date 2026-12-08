@@ -22,7 +22,8 @@ const envSchema = z.object({
   //   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
   JWT_SECRET: z.string().min(32),
   PYTHON: z.string().default("../.venv/Scripts/python.exe"),
-  EXTRACT_SCRIPT: z.string().default("../scanner/extract.py"),
+  // module Python của bộ quét, chạy bằng `python -m` từ thư mục gốc repo
+  EXTRACT_MODULE: z.string().default("scanner.pipeline.extract"),
   STORAGE_DIR: z.string().default("../storage"),
   UPLOAD_ROLES: z
     .string()
@@ -51,7 +52,7 @@ export const config = {
   isProd: env.NODE_ENV ? env.NODE_ENV === "production" : !__filename.endsWith(".ts"),
   // đường dẫn trong .env tính từ thư mục api/
   python: path.resolve(apiRoot, env.PYTHON),
-  extractScript: path.resolve(apiRoot, env.EXTRACT_SCRIPT),
+  extractModule: env.EXTRACT_MODULE,
   storageDir: path.resolve(apiRoot, env.STORAGE_DIR),
   repoRoot: path.resolve(apiRoot, ".."),
   // Ai được upload: đã chốt với GVHD (2026-12-03) sinh viên tự nộp M02/M03 của mình.

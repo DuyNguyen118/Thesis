@@ -4,7 +4,8 @@ output/
 storage/
 
 # ---------------------------------------------------------------- mô hình / file sinh ra
-models/
+models/*
+!models/marker_cnn.pt
 
 # ---------------------------------------------------------------- tài liệu làm việc riêng
 docs/AGENT.md

@@ -1,4 +1,4 @@
-// Ánh xạ câu trả lời trong result.json (scanner/extract.py) -> cột của bảng m02_answers / m03_answers.
+// Ánh xạ câu trả lời trong result.json (scanner/pipeline/extract.py) -> cột của bảng m02_answers / m03_answers.
 // Cột đánh số liên tục q1, q2, ... theo thứ tự câu; hàng bảng tính là một câu.
 // `source` = id trong result.json: câu chọn 1 -> "<id câu>", hàng bảng -> "<id bảng>.<id hàng>" (xem forms/*.json).
 // Đổi danh sách ở đây thì sửa cả model M02Answers / M03Answers trong prisma/schema.prisma.

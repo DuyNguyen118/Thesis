@@ -1,6 +1,7 @@
 """Train CNN nhỏ phân loại ảnh cắt ô: có dấu / trống (task.md 2B.3-2B.4). Chạy CPU được (laptop 8GB RAM).
 
-Dữ liệu: data/crops/*/labels.csv (sinh bằng make_dataset.py). Chia theo TÀI LIỆU, không theo ảnh:
+Kiến trúc mô hình (MarkerCNN) nằm ở pipeline/tick_cnn.py: chạy thật nạp đúng class đó.
+Dữ liệu: data/crops/*/labels.csv (sinh bằng build_dataset.py). Chia theo TÀI LIỆU, không theo ảnh:
   - train / val: các tài liệu mô phỏng (val = VAL_FRAC số tài liệu, rút theo seed)
   - test: mọi tài liệu thật (source = real) -> không bao giờ dùng để train
 Nhãn not_box hiện gộp vào "trống" (mô hình 2 lớp: marked vs còn lại).
@@ -10,11 +11,9 @@ Lưu ý: luật đã được chỉnh tay trên chính Data1.1/Data1.2 nên base
 
 Ghi ra models/marker_cnn.pt (trọng số) và models/marker_metrics.json.
 
-Cài (một lần, bản CPU):
-    pip install torch --index-url https://download.pytorch.org/whl/cpu
-Chạy:
-    python scanner/train_marker.py
-    python scanner/train_marker.py --epochs 3          # chạy thử nhanh
+Chạy (từ thư mục gốc repo):
+    python -m scanner.tools.train_cnn --fold -1        # mô hình dùng thật (học mọi file thật)
+    python -m scanner.tools.train_cnn --epochs 3       # chạy thử nhanh
 """
 import argparse
 import csv
@@ -29,7 +28,9 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
-from common import CROPS, MODELS
+from ..pipeline import MODELS
+from ..pipeline.tick_cnn import MarkerCNN
+from . import CROPS
 
 VAL_FRAC = 0.15      # tỉ lệ tài liệu mô phỏng giữ lại làm val
 THRESH = 0.5         # xác suất "có dấu" >= ngưỡng -> marked
@@ -96,22 +97,6 @@ class Crops(Dataset):
         img = augment(img, self.rng) if self.train else img.astype(np.float32)
         x = torch.from_numpy(1.0 - img / 255.0).float()[None]   # mực = 1, nền = 0
         return x, self.rows[i]["y_true"]
-
-
-def block(cin, cout):
-    return nn.Sequential(nn.Conv2d(cin, cout, 3, padding=1), nn.BatchNorm2d(cout), nn.ReLU(), nn.MaxPool2d(2))
-
-
-class MarkerCNN(nn.Module):
-    """4 khối conv 64->32->16->8->4, pool toàn cục, 1 lớp FC. ~80k tham số."""
-
-    def __init__(self):
-        super().__init__()
-        self.features = nn.Sequential(block(1, 16), block(16, 32), block(32, 64), block(64, 96))
-        self.head = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(0.3), nn.Linear(96, 2))
-
-    def forward(self, x):
-        return self.head(self.features(x))
 
 
 @torch.no_grad()

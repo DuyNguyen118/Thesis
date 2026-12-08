@@ -27,7 +27,7 @@ Máy tìm ô và bảng, nhận ô nào được đánh dấu, ghép vào đúng
 ```
  Trình duyệt ──► web/ (Next.js, giao diện) ──HTTP/JSON──► api/ (Express + Prisma) ──► PostgreSQL
                                                               │
-                                                              └─ hàng đợi, 1 file/lần ─► python scanner/extract.py
+                                                              └─ hàng đợi, 1 file/lần ─► python -m scanner.pipeline.extract
                                                                                           (OpenCV + Tesseract + CNN)
 ```
 
@@ -46,17 +46,23 @@ Dữ liệu: mỗi bản nộp có **1 dòng câu trả lời**, mỗi câu mộ
 ```text
 Thesis/
 ├── scanner/                  # Bộ quét Python
-│   ├── scan_form.py          #   pipeline chính: ô, bảng, dấu (scan_images dùng chung)
-│   ├── detect_layout.py      #   render PDF, nhị phân hóa, tìm ô sạch, đường kẻ
-│   ├── detect_tables.py      #   tách bảng, vẽ dấu giả (mô phỏng)
-│   ├── form_match.py         #   nhận loại biểu mẫu + ghép ô/hàng vào câu hỏi + cờ
-│   ├── extract.py            #   PDF -> result.json + ảnh trang + ảnh con dấu/chữ ký (backend gọi)
-│   ├── evaluate.py, regress.py, check_extract.py   # chấm và kiểm thử
-│   ├── make_truth.py         #   sinh nháp đáp án để người sửa tay
-│   ├── export_crops.py, make_dataset.py, train_marker.py   # dữ liệu + train CNN
-│   ├── common.py, check_env.py
-│   ├── requirements.txt      #   thư viện Python
-│   └── regress_baseline.json #   mốc kết quả cho regress.py
+│   ├── requirements.txt
+│   ├── pipeline/             #   CHẠY THẬT (api/ gọi); không import gì từ tools/
+│   │   ├── extract.py        #     điểm vào: PDF -> result.json + ảnh trang + ảnh con dấu/chữ ký
+│   │   ├── page_image.py     #     render PDF, nhị phân hóa, xoay thẳng, đường kẻ, chất lượng trang
+│   │   ├── page_text.py      #     OCR + lấy chữ theo vị trí
+│   │   ├── checkbox_reader.py#     tìm ô vuông + quyết định ô có dấu
+│   │   ├── table_reader.py   #     tìm bảng điểm + cột có dấu
+│   │   ├── tick_cnn.py       #     CNN cứu dấu nhạt luật bỏ sót + cách cắt ảnh ô
+│   │   ├── answer_mapping.py #     nhận loại biểu mẫu + ghép ô/hàng vào câu hỏi + cờ
+│   │   └── seal_signature.py #     cắt ảnh con dấu công ty, chữ ký người đánh giá
+│   └── tools/                #   ĐO / GÁN NHÃN / TRAIN cho đồ án (web không dùng)
+│       ├── debug_scan.py     #     quét 1 file, in kết quả thô + ảnh output/*_scan.png
+│       ├── simulate.py       #     vẽ dấu giả lên mẫu trắng rồi chấm
+│       ├── evaluate_boxes.py, evaluate_answers.py   # chấm mức ô / mức câu trả lời
+│       ├── regress.py        #     kiểm thử hồi quy (+ regress_baseline.json)
+│       ├── make_truth.py     #     sinh nháp đáp án để người sửa tay
+│       └── build_dataset.py, train_cnn.py           # dữ liệu + train CNN
 ├── forms/                    # Mô tả biểu mẫu M02.json, M03.json (dùng chung scanner + api)
 ├── api/                      # Backend Express + TypeScript + Prisma 7
 │   ├── prisma/               #   schema.prisma, migrations/
@@ -80,12 +86,12 @@ Thesis/
 │
 │   (không commit — .gitignore)
 ├── data/                     # samples/*.pdf, truth/*.json, crops/ — chứa thông tin sinh viên
-├── output/                   # *_scan.png, *_scan.json của scan_form.py
-├── models/                   # marker_cnn.pt
+├── output/                   # *_scan.png, *_scan.json của tools/debug_scan.py
+├── models/                   # marker_cnn.pt (file này CÓ commit), marker_metrics.json
 └── storage/                  # file upload + kết quả của web
 ```
 
-Mọi lệnh chạy từ **thư mục gốc** `Thesis/` (các lệnh Python mặc định ghi vào `output/` tính từ đây).
+Mọi lệnh chạy từ **thư mục gốc** `Thesis/`, dạng module: `python -m scanner.pipeline.<tên>` / `python -m scanner.tools.<tên>`.
 
 ---
 
@@ -110,8 +116,8 @@ python -m venv .venv
 source .venv/Scripts/activate
 pip install -r scanner/requirements.txt   # có sẵn bản PyTorch CPU
 export PYTHONIOENCODING=utf-8        # để in tiếng Việt (PowerShell: $env:PYTHONIOENCODING='utf-8')
-python scanner/check_env.py              # in "OK" là sẵn sàng
-ls models/marker_cnn.pt || python scanner/train_marker.py --fold -1   # thiếu mô hình CNN thì train lại (~2-3 phút)
+python -m scanner.tools.debug_scan data/samples/M03_LABOUR-MARKET-FEEDBACK.pdf   # chạy được là sẵn sàng
+# models/marker_cnn.pt có trong repo; mất thì train lại: python -m scanner.tools.train_cnn --fold -1
 ```
 
 ### 3.3. PostgreSQL
@@ -150,7 +156,8 @@ Biến trong `api/.env` (kiểm tra khi khởi động: sai / thiếu thì serve
 | `JWT_SECRET` | Khóa ký phiên đăng nhập, ≥ 32 ký tự | (bắt buộc) |
 | `NODE_ENV` | `development` / `production`. Bỏ trống: `npm run dev` = development, `npm start` (bản build) = production | tự nhận |
 | `PORT`, `WEB_ORIGIN` | Cổng API, địa chỉ web được gọi API | `4000`, `http://localhost:3000` |
-| `PYTHON`, `EXTRACT_SCRIPT`, `STORAGE_DIR` | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../scanner/extract.py`, `../storage` |
+| `PYTHON`, `STORAGE_DIR` | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../storage` |
+| `EXTRACT_MODULE` | Module bộ quét, chạy `python -m` từ gốc repo | `scanner.pipeline.extract` |
 | `UPLOAD_ROLES` | Vai trò được upload, phân cách bằng dấu phẩy (`STUDENT`, `LECTURER`, `STAFF`; đã chốt: sinh viên tự nộp) | `STUDENT` |
 | `MAX_UPLOAD_MB`, `SCAN_TIMEOUT_S` | Giới hạn file, thời gian quét tối đa | `30`, `300` |
 
@@ -178,10 +185,10 @@ npm run dev                          # http://localhost:3000
 
 | Mục đích | Lệnh | Ghi chú |
 | :--- | :--- | :--- |
-| Quét 1 file, xem ảnh | `python scanner/scan_form.py data/samples/Data1.1.pdf` | Ghi `output/<file>_p<n>_scan.png` + `output/<file>_scan.json` |
-| Chỉ dùng luật | `... scan_form.py <pdf> --no-cnn` | Mặc định: luật + CNN cứu dấu (`CNN_RESCUE` = 0.90) |
-| Quét cho web | `python scanner/extract.py <pdf> --out storage/test/X --form M02` | `result.json`, `pages/p<n>.jpg`, `crops/*.png`; mã thoát 0 / 2 lỗi đầu vào / 3 không nhận ra biểu mẫu |
-| Quét lại toàn bộ (có tiến độ) | `ls data/samples/*.pdf \| xargs -P 2 -I{} sh -c 'python scanner/scan_form.py "{}" > /dev/null && echo "xong {}"'` | Chạy sau mỗi thay đổi nhận diện; kiểm `models/marker_cnn.pt` trước |
+| Quét 1 file, xem ảnh | `python -m scanner.tools.debug_scan data/samples/Data1.1.pdf` | Ghi `output/<file>_p<n>_scan.png` + `output/<file>_scan.json` |
+| Chỉ dùng luật | `... debug_scan <pdf> --no-cnn` | Mặc định: luật + CNN cứu dấu (`CNN_RESCUE` = 0.90) |
+| Quét cho web | `python -m scanner.pipeline.extract <pdf> --out storage/test/X --form M02` | `result.json`, `pages/p<n>.jpg`, `crops/*.png`; mã thoát 0 / 2 lỗi đầu vào / 3 không nhận ra biểu mẫu |
+| Quét lại toàn bộ (có tiến độ) | `ls data/samples/*.pdf \| xargs -P 2 -I{} sh -c 'python -m scanner.tools.debug_scan "{}" > /dev/null && echo "xong {}"'` | Chạy sau mỗi thay đổi nhận diện |
 
 Ảnh `*_scan.png`: ô xanh = trống, ô đỏ = có dấu, viền cam `?` = sát ngưỡng, băng cam "NEEDS REVIEW" = trang mờ/nhạt.
 
@@ -190,9 +197,9 @@ npm run dev                          # http://localhost:3000
 Tự vẽ dấu giả lên biểu mẫu trắng rồi kiểm tra máy đọc lại đúng không:
 
 ```bash
-python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate
-python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 7 --overshoot 0.3 --rotate 1.5   # dấu tràn viền, xoay 1.5°
-python scanner/scan_form.py data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 3 --mixed                       # trộn ô nhỏ viền mảnh
+python -m scanner.tools.debug_scan data/samples/M02_Intern-evaluation-template.pdf --simulate
+python -m scanner.tools.debug_scan data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 7 --overshoot 0.3 --rotate 1.5   # dấu tràn viền, xoay 1.5°
+python -m scanner.tools.debug_scan data/samples/M02_Intern-evaluation-template.pdf --simulate --seed 3 --mixed                       # trộn ô nhỏ viền mảnh
 ```
 
 Tùy chọn thêm: `--styles cross,tick,circle,fill,dash`, `--light 0.3` (mực nhạt).
@@ -201,22 +208,22 @@ Tùy chọn thêm: `--styles cross,tick,circle,fill,dash`, `--light 0.3` (mực 
 
 | Mục đích | Lệnh | Ghi chú |
 | :--- | :--- | :--- |
-| **Kiểm thử hồi quy** | `python scanner/regress.py` | 46 lượt (28 tài liệu thật + 18 mô phỏng), ~6 phút; báo "KÉM HƠN" nếu tụt so với `scanner/regress_baseline.json`. **Bắt buộc** trước/sau khi sửa nhận diện |
-| Nâng mốc | `python scanner/regress.py --update-baseline` | Chỉ khi mọi lượt `ok` và đã kiểm tra bằng ảnh |
-| Chấm ô/dấu | `python scanner/evaluate.py` | So `output/*_scan.json` với `data/truth/` |
-| Chấm câu trả lời | `python scanner/check_extract.py -v` | Quan trọng nhất: dòng **SAI KHÔNG CỜ** phải là 0 |
-| Soát file đáp án | `python scanner/check_extract.py --audit` | Mỗi câu đúng 1 dấu, đủ ô, nhãn không rác |
+| **Kiểm thử hồi quy** | `python -m scanner.tools.regress` | 46 lượt (28 tài liệu thật + 18 mô phỏng), ~6 phút; báo "KÉM HƠN" nếu tụt so với `scanner/tools/regress_baseline.json`. **Bắt buộc** trước/sau khi sửa nhận diện |
+| Nâng mốc | `python -m scanner.tools.regress --update-baseline` | Chỉ khi mọi lượt `ok` và đã kiểm tra bằng ảnh |
+| Chấm ô/dấu | `python -m scanner.tools.evaluate_boxes` | So `output/*_scan.json` với `data/truth/` |
+| Chấm câu trả lời | `python -m scanner.tools.evaluate_answers -v` | Quan trọng nhất: dòng **SAI KHÔNG CỜ** phải là 0 |
+| Soát file đáp án | `python -m scanner.tools.evaluate_answers --audit` | Mỗi câu đúng 1 dấu, đủ ô, nhãn không rác |
 
-Thứ tự khi đánh giá lại: `--audit` → kiểm `models/marker_cnn.pt` → quét lại toàn bộ → `check_extract.py -v` → `regress.py`.
+Thứ tự khi đánh giá lại: `--audit` → quét lại toàn bộ → `evaluate_answers -v` → `regress`.
 
 ### 4.4. Thêm tài liệu có đáp án mới
 
 ```bash
-python scanner/scan_form.py data/samples/TenFile.pdf
-python scanner/make_truth.py output/TenFile_scan.json     # sinh nháp data/truth/TenFile.json
+python -m scanner.tools.debug_scan data/samples/TenFile.pdf
+python -m scanner.tools.make_truth output/TenFile_scan.json     # sinh nháp data/truth/TenFile.json
 # xem output/TenFile_p*_scan.png, sửa chỗ máy sai trong file đáp án, đặt "verified": true
-python scanner/check_extract.py --audit
-python scanner/evaluate.py output/TenFile_scan.json
+python -m scanner.tools.evaluate_answers --audit
+python -m scanner.tools.evaluate_boxes output/TenFile_scan.json
 ```
 
 Câu người điền bỏ trống thật: thêm `"known_blank": ["<câu>"]` hoặc `["<câu>.<hàng>"]` vào file đáp án.
@@ -225,9 +232,9 @@ Câu người điền bỏ trống thật: thêm `"known_blank": ["<câu>"]` ho�
 
 | Mục đích | Lệnh | Ghi chú |
 | :--- | :--- | :--- |
-| Sinh ảnh cắt 64×64 | `python scanner/make_dataset.py` | 40 seed × 2 mẫu + mọi file thật, ~10-12 phút; `--only real` sau khi sửa đáp án |
-| Train mô hình dùng thật | `python scanner/train_marker.py --fold -1` | Học mô phỏng + mọi file thật → `models/marker_cnn.pt` |
-| Đánh giá chéo | `python scanner/train_marker.py --fold 0 --out <thư mục tạm>` rồi `--fold 1` | Chia theo sinh viên; `--out` để không ghi đè mô hình |
+| Sinh ảnh cắt 64×64 | `python -m scanner.tools.build_dataset` | 40 seed × 2 mẫu + mọi file thật, ~10-12 phút; `--only real` sau khi sửa đáp án |
+| Train mô hình dùng thật | `python -m scanner.tools.train_cnn --fold -1` | Học mô phỏng + mọi file thật → `models/marker_cnn.pt` (commit lại file này) |
+| Đánh giá chéo | `python -m scanner.tools.train_cnn --fold 0 --out <thư mục tạm>` rồi `--fold 1` | Chia theo sinh viên; `--out` để không ghi đè mô hình |
 
 ---
 
@@ -270,8 +277,7 @@ curl -b /tmp/ck.txt http://localhost:4000/api/submissions/<id>   # id (UUID) l�
 
 | Triệu chứng | Nguyên nhân | Cách xử lý |
 | :--- | :--- | :--- |
-| Kết quả quét tụt, `output/*_scan.json` không có `cnn_p` | Thiếu `models/marker_cnn.pt` → máy im lặng chỉ dùng luật | `python scanner/train_marker.py --fold -1` |
-| `result.json` có cờ `cnn_unavailable` | Như trên | Như trên |
+| `result.json` có cờ `cnn_unavailable` (error), `output/*_scan.json` không có `cnn_p` | Thiếu / hỏng `models/marker_cnn.pt` → máy chỉ dùng luật, sót thêm dấu nhạt | Lấy lại file từ git, hoặc `python -m scanner.tools.train_cnn --fold -1` |
 | `Cannot find module '../generated/prisma/client'` | Chưa sinh Prisma Client (Prisma 7 không tự sinh sau migrate) | `npm run db:generate` (hoặc `npm install`) |
 | `generated\prisma exists and is not empty but doesn't look like a generated Prisma Client` | `api/generated/prisma` chỉ còn sót một phần | Xóa `api/generated/prisma` rồi `npm run db:generate` |
 | `npm install` lỗi ở bước `postinstall` (thiếu `DATABASE_URL`) | Chưa có `api/.env` | Tạo `.env` (mục 3.4 bước 1) rồi `npm install` lại |

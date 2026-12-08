@@ -4,15 +4,15 @@ Máy đã tìm vị trí ô và đoán có dấu hay không; người chỉ cầ
 sửa chỗ máy sai (marked, nhãn, ô thiếu/thừa, cột bảng) rồi đặt "verified": true.
 evaluate.py vẫn chấm file chưa verified nhưng in cảnh báo.
 
-Chạy:
-    python scanner/make_truth.py output/Data1.1_scan.json
-    python scanner/make_truth.py output/*_scan.json --force      # ghi đè đáp án đã có
+Chạy (từ thư mục gốc repo):
+    python -m scanner.tools.make_truth output/Data1.1_scan.json
+    python -m scanner.tools.make_truth output/*_scan.json --force      # ghi đè đáp án đã có
 """
 import argparse
 import json
 from pathlib import Path
 
-from common import TRUTH
+from . import TRUTH
 
 
 def draft(scan):

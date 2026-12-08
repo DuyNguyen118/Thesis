@@ -1,6 +1,6 @@
 // Hàng đợi quét trong tiến trình: mỗi lần MỘT file (laptop 8GB, mỗi file ~10-30 giây).
-// Gọi: python scanner/extract.py <pdf> --out <dir> --form M02|M03  (xem docstring của extract.py)
-// Mã thoát extract.py: 0 xong, 2 lỗi đầu vào, 3 không nhận ra biểu mẫu (result.json vẫn có).
+// Gọi (cwd = gốc repo): python -m scanner.pipeline.extract <pdf> --out <dir> --form M02|M03
+// Mã thoát extract: 0 xong, 2 lỗi đầu vào, 3 không nhận ra biểu mẫu (result.json vẫn có).
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -62,7 +62,7 @@ async function pump() {
 
 function runExtract(args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(config.python, [config.extractScript, ...args], {
+    const child = spawn(config.python, ["-m", config.extractModule, ...args], {
       cwd: config.repoRoot,
       env: { ...process.env, PYTHONIOENCODING: "utf-8", OMP_THREAD_LIMIT: "1" },
       windowsHide: true,

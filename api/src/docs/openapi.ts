@@ -169,7 +169,7 @@ const schemas = {
       {
         type: "object",
         properties: {
-          result: { type: ["object", "null"], description: "Nguyên result.json của scanner/extract.py" },
+          result: { type: ["object", "null"], description: "Nguyên result.json của scanner/pipeline/extract.py" },
           student: ref("Student"),
         },
       },
@@ -449,7 +449,7 @@ export const openApiDocument = {
     title: "API số hóa biểu mẫu thực tập M02 / M03",
     version: "1.0.0",
     description:
-      "Sinh viên upload bản scan M02/M03 → máy quét (scanner/extract.py) → giảng viên hướng dẫn xem, sửa, duyệt.\n\n" +
+      "Sinh viên upload bản scan M02/M03 → máy quét (scanner/pipeline/extract.py) → giảng viên hướng dẫn xem, sửa, duyệt.\n\n" +
       "Mọi lỗi trả về `{ error, details? }`. Tài khoản mẫu (`npm run db:seed`): `student@test.local`, `lecturer@test.local`, " +
       "`staff@test.local`, mật khẩu `Thesis@123`.",
   },

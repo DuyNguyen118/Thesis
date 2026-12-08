@@ -9,9 +9,9 @@ In ra:
   - hàng bảng: số hàng đánh dấu đúng cột / tổng
   - nhãn: độ giống trung bình (RapidFuzz) giữa nhãn OCR và nhãn đáp án
 
-Chạy:
-    python scanner/evaluate.py                                # mọi đáp án trong data/truth với output/
-    python scanner/evaluate.py output/Data1.1_scan.json       # một file
+Chạy (từ thư mục gốc repo):
+    python -m scanner.tools.evaluate_boxes                              # mọi đáp án trong data/truth với output/
+    python -m scanner.tools.evaluate_boxes output/Data1.1_scan.json     # một file
 """
 import argparse
 import json
@@ -20,11 +20,13 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
+from . import OUTPUT, TRUTH
+
 BOX_TOL = 1.2        # ô máy tìm và ô đáp án lệch nhau quá 1.2 * cao ô thì coi là 2 ô khác nhau
 LABEL_BAD = 80       # nhãn giống đáp án dưới mức này (0-100) bị liệt kê
 
 
-def _iou(a, b):
+def iou(a, b):
     ax, ay, aw, ah = a
     bx, by, bw, bh = b
     ix = max(0, min(ax + aw, bx + bw) - max(ax, bx))
@@ -33,7 +35,7 @@ def _iou(a, b):
     return inter / float(aw * ah + bw * bh - inter) if inter else 0.0
 
 
-def _match_boxes(pred, truth):
+def match_boxes(pred, truth):
     """Ghép tham lam theo khoảng cách tăng dần. Trả về [(i_pred, i_truth)]."""
     pairs = []
     for i, p in enumerate(pred):
@@ -62,7 +64,7 @@ def evaluate(scan, truth):
         pp = scan[pno - 1] if pno <= len(scan) else {"boxes": [], "tables": []}
         tp = tpages.get(pno, {"boxes": [], "tables": []})
 
-        pairs = _match_boxes(pp["boxes"], tp["boxes"])
+        pairs = match_boxes(pp["boxes"], tp["boxes"])
         mp = {i for i, _ in pairs}
         mt = {j for _, j in pairs}
         r["boxes"] += len(tp["boxes"])
@@ -97,9 +99,9 @@ def evaluate(scan, truth):
 
         for tt in tp["tables"]:
             r["rows"] += len(tt["rows"])
-            cand = [(_iou([int(v) for v in t["bbox"]], tt["bbox"]), t) for t in pp["tables"]]
-            iou, pt = max(cand, key=lambda c: c[0], default=(0.0, None))
-            if pt is None or iou < 0.5:
+            cand = [(iou([int(v) for v in t["bbox"]], tt["bbox"]), t) for t in pp["tables"]]
+            best, pt = max(cand, key=lambda c: c[0], default=(0.0, None))
+            if pt is None or best < 0.5:
                 r["tables_missed"] += 1
                 r["errors"].append(f"trang {pno} SÓT BẢNG {tt['index']} ({len(tt['rows'])} hàng)")
                 continue
@@ -126,12 +128,12 @@ def summary(name, r):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("scans", nargs="*", help="output/<stem>_scan.json (mặc định: mọi đáp án trong --truth-dir)")
-    ap.add_argument("--truth-dir", default="data/truth")
+    ap.add_argument("--truth-dir", default=str(TRUTH))
     ap.add_argument("--quiet", action="store_true", help="chỉ in dòng tổng kết")
     args = ap.parse_args()
 
     tdir = Path(args.truth_dir)
-    scans = [Path(s) for s in args.scans] or [Path("output") / f"{t.stem}_scan.json" for t in sorted(tdir.glob("*.json"))]
+    scans = [Path(s) for s in args.scans] or [OUTPUT / f"{t.stem}_scan.json" for t in sorted(tdir.glob("*.json"))]
     bad = False
     for s in scans:
         stem = s.name.removesuffix("_scan.json")

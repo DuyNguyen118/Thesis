@@ -1,23 +1,28 @@
-"""Chấm phần ghép câu hỏi (form_match.py) trên toàn bộ tài liệu có đáp án, không quét lại.
+"""Chấm ở mức câu trả lời (pipeline/answer_mapping.py) trên toàn bộ tài liệu có đáp án, không quét lại.
 
 So câu trả lời rút từ output/<stem>_scan.json với câu trả lời rút từ data/truth/<stem>.json (cùng hàm ghép),
 theo từng câu (M02: 13 câu chọn 1 + OVERALL, 2 hàng bảng; M03: 12 hàng bảng).
 
 Con số quan trọng cho web app: "sai mà KHÔNG bị gắn cờ" phải ~0, vì câu có cờ thì giảng viên sẽ xem lại.
 
-Chạy:
-    python scanner/check_extract.py              # dùng output/ (quét lại trước nếu vừa sửa code nhận diện)
-    python scanner/check_extract.py --out other  # thư mục *_scan.json khác
-    python scanner/check_extract.py -v           # in từng câu sai
-    python scanner/check_extract.py --audit      # chỉ soát file đáp án (mỗi câu đúng 1 dấu, đủ ô, không trùng ô)
+Chạy (từ thư mục gốc repo):
+    python -m scanner.tools.evaluate_answers              # dùng output/ (quét lại trước nếu vừa sửa nhận diện)
+    python -m scanner.tools.evaluate_answers --out other  # thư mục *_scan.json khác
+    python -m scanner.tools.evaluate_answers -v           # in từng câu sai
+    python -m scanner.tools.evaluate_answers --audit      # chỉ soát file đáp án (mỗi câu đúng 1 dấu, đủ ô...)
 """
 import argparse
 import json
 import re
 from pathlib import Path
 
-from common import ROOT, TRUTH
-from form_match import answers_of, detect_form, load_forms, map_document
+from ..pipeline.answer_mapping import answers_of, detect_form, load_forms, map_document
+from . import OUTPUT, TRUTH
+
+
+def _natural(p):
+    """Sắp Data2 trước Data10."""
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p.stem)]
 
 
 def expected_form(stem):
@@ -46,7 +51,7 @@ def audit_truth(forms):
     vào lựa chọn; không có 2 ô trùng tọa độ; ô ghép "theo vị trí" nghĩa là nhãn trong đáp án là chữ rác.
     """
     n_doc = n_issue = 0
-    for tp in sorted(TRUTH.glob("*.json"), key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p.stem)]):
+    for tp in sorted(TRUTH.glob("*.json"), key=_natural):
         fid = expected_form(tp.stem)
         if fid is None:
             continue
@@ -94,7 +99,7 @@ def audit_truth(forms):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "output"))
+    ap.add_argument("--out", default=str(OUTPUT))
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--audit", action="store_true", help="chỉ soát file đáp án theo logic biểu mẫu")
     args = ap.parse_args()
@@ -107,7 +112,7 @@ def main():
     tot = {"items": 0, "ok": 0, "wrong": 0, "wrong_flagged": 0, "ok_flagged": 0,
            "truth_unmapped": 0, "docs": 0, "detect_ok": 0, "opt_found": 0, "opt_total": 0}
     print(f"{'Tài liệu':<32}{'Form':<6}{'Nhận':<6}{'Đúng':>7}{'Sai':>5}{'Sai có cờ':>11}{'Cờ thừa':>9}{'Ô ghép':>9}")
-    for tp in sorted(TRUTH.glob("*.json"), key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p.stem)]):
+    for tp in sorted(TRUTH.glob("*.json"), key=_natural):
         stem = tp.stem
         sp = out / f"{stem}_scan.json"
         fid = expected_form(stem)

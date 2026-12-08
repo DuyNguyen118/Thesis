@@ -1,8 +1,8 @@
 """Ghép kết quả quét thô (ô + nhãn OCR, hàng bảng) vào câu hỏi của biểu mẫu forms/<ID>.json.
 
 Hàm thuần (không đọc ảnh), dùng chung cho:
-  - extract.py       : quét PDF -> câu trả lời có cấu trúc cho web app
-  - check_extract.py : chấm phần ghép trên output/*_scan.json so với data/truth/*.json
+  - extract.py          : quét PDF -> câu trả lời có cấu trúc cho web app
+  - tools/evaluate_answers.py : chấm phần ghép trên output/*_scan.json so với data/truth/*.json
 
 Cách ghép: các lựa chọn của biểu mẫu luôn in theo một thứ tự cố định, nên ghép bằng căn chỉnh chuỗi giữ thứ tự
 (quy hoạch động kiểu Needleman-Wunsch) giữa danh sách ô tìm được (theo trang, y) và danh sách lựa chọn chuẩn,
@@ -14,9 +14,7 @@ import re
 
 from rapidfuzz import fuzz
 
-from common import ROOT
-
-FORMS = ROOT / "forms"
+from . import FORMS
 MIN_SIM = 60      # nhãn OCR giống nhãn chuẩn dưới mức này thì không ghép theo chữ
 GAIN_BASE = 50    # điểm thưởng khi ghép = sim - GAIN_BASE (ghép càng giống càng được ưu tiên)
 LONG = 15         # nhãn dài từ bấy nhiêu ký tự: dùng thêm partial_ratio (OCR thường chỉ đọc được dòng đầu)

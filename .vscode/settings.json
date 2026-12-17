@@ -1,5 +1,8 @@
 {
-  "tailwindCSS.experimental.configFile": "web/src/app/globals.css",
+  "tailwindCSS.experimental.configFile": {
+    "web-student/src/styles/globals.css": "web-student/**",
+    "web-lecturer/src/styles/globals.css": "web-lecturer/**"
+  },
   "tailwindCSS.lint.suggestCanonicalClasses": "ignore",
   "files.associations": {
     "*.css": "tailwindcss"

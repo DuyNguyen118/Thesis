@@ -17,7 +17,12 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).optional(),
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().int().positive().default(4000),
-  WEB_ORIGIN: z.url().default("http://localhost:3000"),
+  // các web được gọi API, cách nhau bằng dấu phẩy: web-student (3000), web-lecturer (3001)
+  WEB_ORIGIN: z
+    .string()
+    .default("http://localhost:3000,http://localhost:3001")
+    .transform((s) => s.split(",").map((o) => o.trim()))
+    .pipe(z.array(z.url()).min(1)),
   // ≥ 32 ký tự: khóa ký JWT ngắn có thể bị dò ngược. Tạo bằng:
   //   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
   JWT_SECRET: z.string().min(32),
@@ -45,7 +50,7 @@ const apiRoot = findApiRoot(__dirname);
 export const config = {
   databaseUrl: env.DATABASE_URL,
   port: env.PORT,
-  webOrigin: env.WEB_ORIGIN,
+  webOrigins: env.WEB_ORIGIN,
   jwtSecret: env.JWT_SECRET,
   // Không đặt NODE_ENV: chạy bản build (dist/*.js) = production, chạy mã nguồn bằng tsx (*.ts) = dev.
   // Production: tắt Swagger, ẩn chi tiết lỗi 500, cookie Secure.

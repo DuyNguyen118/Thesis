@@ -1,0 +1,8 @@
+# Chặn tất cả, chỉ cho vào ảnh những file api/Dockerfile cần (không bao giờ đưa data/, storage/, .env vào ảnh)
+*
+!scanner/requirements.txt
+!api/package.json
+!api/package-lock.json
+!api/tsconfig.json
+!api/prisma7.config.ts
+!api/prisma

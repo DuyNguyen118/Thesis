@@ -14,7 +14,7 @@ import { apiRoutes } from "@/routes";
 
 export const app = express();
 
-app.use(cors({ origin: config.webOrigin, credentials: true }));
+app.use(cors({ origin: config.webOrigins, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 

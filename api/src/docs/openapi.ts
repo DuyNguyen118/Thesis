@@ -18,7 +18,7 @@ import {
   SESSION_MAX_AGE_MS,
 } from "@/constants";
 import { M02_QUESTIONS, M03_QUESTIONS } from "@/services/answers.mapping";
-import { changePasswordSchema, loginSchema } from "@/validators/auth.validator";
+import { changePasswordSchema, lecturerLoginSchema, studentLoginSchema } from "@/validators/auth.validator";
 import { createStudentsSchema } from "@/validators/student.validator";
 
 function jsonSchema(schema: z.ZodType) {
@@ -187,6 +187,34 @@ const schemas = {
   ),
 };
 
+/** 2 route đăng nhập (sinh viên / giảng viên) chỉ khác trường tài khoản. */
+function loginPath(summary: string, accountLabel: string, schema: z.ZodType, example: object) {
+  return {
+    post: {
+      tags: ["Đăng nhập"],
+      summary: `${summary}, nhận cookie phiên (${SESSION_MAX_AGE_MS / 3_600_000} giờ)`,
+      description:
+        `Đặt cookie httpOnly \`${SESSION_COOKIE_NAME}\`. Đăng nhập ngay trong Swagger UI là các request sau tự gửi cookie. ` +
+        "`user.mustChangePassword = true` (tài khoản khoa vừa tạo / vừa đặt lại mật khẩu): giao diện phải chuyển ngay " +
+        `sang đổi mật khẩu, mọi API khác trả 403. Sai ${AUTH_MAX_FAILED_ATTEMPTS} lần (theo IP + ${accountLabel}) -> khóa ${LOCK_MINUTES} phút.`,
+      security: [],
+      requestBody: {
+        required: true,
+        content: { "application/json": { schema: jsonSchema(schema), example } },
+      },
+      responses: {
+        200: {
+          ...json({ type: "object", properties: { user: ref("User") } }, "Đăng nhập thành công"),
+          headers: setCookie,
+        },
+        400: error(`Thiếu ${accountLabel} / mật khẩu hoặc sai định dạng`),
+        401: error(`Sai ${accountLabel} hoặc mật khẩu`),
+        429: tooManyAttempts,
+      },
+    },
+  };
+}
+
 const paths = {
   "/health": {
     get: {
@@ -205,35 +233,14 @@ const paths = {
       },
     },
   },
-  "/auth/login": {
-    post: {
-      tags: ["Đăng nhập"],
-      summary: `Đăng nhập, nhận cookie phiên (${SESSION_MAX_AGE_MS / 3_600_000} giờ)`,
-      description:
-        `Đặt cookie httpOnly \`${SESSION_COOKIE_NAME}\`. Đăng nhập ngay trong Swagger UI là các request sau tự gửi cookie. ` +
-        "`user.mustChangePassword = true` (tài khoản khoa vừa tạo / vừa đặt lại mật khẩu): giao diện phải chuyển ngay " +
-        `sang đổi mật khẩu, mọi API khác trả 403. Sai ${AUTH_MAX_FAILED_ATTEMPTS} lần (theo IP + email) -> khóa ${LOCK_MINUTES} phút.`,
-      security: [],
-      requestBody: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: jsonSchema(loginSchema),
-            example: { email: "student@test.local", password: "Thesis@123" },
-          },
-        },
-      },
-      responses: {
-        200: {
-          ...json({ type: "object", properties: { user: ref("User") } }, "Đăng nhập thành công"),
-          headers: setCookie,
-        },
-        400: error("Email hoặc mật khẩu không hợp lệ (sai định dạng)"),
-        401: error("Sai email hoặc mật khẩu"),
-        429: tooManyAttempts,
-      },
-    },
-  },
+  "/auth/login/student": loginPath("Web sinh viên: đăng nhập bằng MSSV", "MSSV", studentLoginSchema, {
+    studentId: "ITITIU00001",
+    password: "Thesis@123",
+  }),
+  "/auth/login/lecturer": loginPath("Web giảng viên (và khoa): đăng nhập bằng email", "email", lecturerLoginSchema, {
+    email: "lecturer@test.local",
+    password: "Thesis@123",
+  }),
   "/auth/logout": {
     post: {
       tags: ["Đăng nhập"],
@@ -463,7 +470,7 @@ export const openApiDocument = {
   security: [{ cookieAuth: [] }],
   components: {
     securitySchemes: {
-      cookieAuth: { type: "apiKey", in: "cookie", name: SESSION_COOKIE_NAME, description: "Đặt bởi POST /auth/login" },
+      cookieAuth: { type: "apiKey", in: "cookie", name: SESSION_COOKIE_NAME, description: "Đặt bởi POST /auth/login/*" },
     },
     schemas,
   },

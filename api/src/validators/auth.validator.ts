@@ -2,12 +2,21 @@ import { z } from "zod";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH } from "@/constants";
 import { fitsBcrypt } from "@/utils";
 
-export const loginSchema = z.object({
+/** Web sinh viên: đăng nhập bằng MSSV. */
+export const studentLoginSchema = z.object({
+  studentId: z.string().trim().toUpperCase().min(1).max(32), // MSSV = students.student_code
+  password: z.string().min(1),
+});
+
+export type StudentLoginBody = z.infer<typeof studentLoginSchema>;
+
+/** Web giảng viên (và khoa): đăng nhập bằng email. */
+export const lecturerLoginSchema = z.object({
   email: z.email().toLowerCase(),
   password: z.string().min(1),
 });
 
-export type LoginBody = z.infer<typeof loginSchema>;
+export type LecturerLoginBody = z.infer<typeof lecturerLoginSchema>;
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),

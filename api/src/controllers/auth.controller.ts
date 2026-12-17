@@ -1,15 +1,29 @@
 // Controller đăng nhập: body đã được validateBody kiểm tra; gọi service, đặt cookie, trả JSON.
 import type { Request, Response } from "express";
 import { currentUser } from "@/middlewares/auth.middleware";
-import { changePassword as changeOwnPassword, verifyCredentials } from "@/services/auth.service";
+import {
+  type AuthResult,
+  changePassword as changeOwnPassword,
+  verifyLecturer,
+  verifyStudent,
+} from "@/services/auth.service";
 import { clearSessionCookie, setSessionCookie, unauthorized } from "@/utils";
-import type { ChangePasswordBody, LoginBody } from "@/validators/auth.validator";
+import type { ChangePasswordBody, LecturerLoginBody, StudentLoginBody } from "@/validators/auth.validator";
 
-export async function login(req: Request, res: Response) {
-  const { email, password } = req.body as LoginBody;
-  const auth = await verifyCredentials(email, password);
-  // cùng một thông báo cho "sai email" và "sai mật khẩu" để không lộ email nào tồn tại
+// Cùng một thông báo cho "sai tài khoản" và "sai mật khẩu" để không lộ MSSV / email nào tồn tại
+export async function loginStudent(req: Request, res: Response) {
+  const auth = await verifyStudent(req.body as StudentLoginBody);
+  if (!auth) throw unauthorized("Sai MSSV hoặc mật khẩu");
+  startSession(res, auth);
+}
+
+export async function loginLecturer(req: Request, res: Response) {
+  const auth = await verifyLecturer(req.body as LecturerLoginBody);
   if (!auth) throw unauthorized("Sai email hoặc mật khẩu");
+  startSession(res, auth);
+}
+
+function startSession(res: Response, auth: AuthResult) {
   setSessionCookie(res, auth.session);
   // user.mustChangePassword = true -> giao diện chuyển ngay sang trang đổi mật khẩu
   res.json({ user: auth.user });

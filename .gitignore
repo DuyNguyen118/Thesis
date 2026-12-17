@@ -20,7 +20,7 @@ __pycache__/
 .ipynb_checkpoints/
 *.egg-info/
 
-# ---------------------------------------------------------------- Node (api/, web/)
+# ---------------------------------------------------------------- Node (api/, web-student/, web-lecturer/)
 node_modules/
 .next/
 dist/

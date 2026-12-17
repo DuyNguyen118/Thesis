@@ -1,0 +1,52 @@
+# Backend cho môi trường dev: PostgreSQL + API (kèm bộ quét Python). Chạy tại thư mục gốc: docker compose up
+name: thesis
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      # chỉ dùng trên máy dev (cổng chỉ mở cho localhost)
+      POSTGRES_USER: thesis
+      POSTGRES_PASSWORD: thesis
+      POSTGRES_DB: thesis
+    ports:
+      - "127.0.0.1:5432:5432" # cho pgAdmin / Prisma trên máy; tắt PostgreSQL cài trên Windows nếu trùng cổng
+    volumes:
+      - db-data:/var/lib/postgresql # từ bản 18 mount thư mục này, không phải .../data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "thesis", "-d", "thesis"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: . # cần cả api/ lẫn scanner/requirements.txt
+      dockerfile: api/Dockerfile
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: api/.env # JWT_SECRET, WEB_ORIGIN, UPLOAD_ROLES...
+    environment:
+      # ghi đè các giá trị trong .env vốn dành cho Windows
+      NODE_ENV: development
+      DATABASE_URL: postgresql://thesis:thesis@db:5432/thesis?schema=public
+      PORT: "4000"
+      PYTHON: /usr/local/bin/python
+      STORAGE_DIR: ../storage
+      CHOKIDAR_USEPOLLING: "true" # ổ đĩa Windows không báo sự kiện sửa file vào container
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      # sửa code là có hiệu lực ngay; node_modules và generated/ nằm trong container
+      - ./api/src:/app/api/src
+      - ./api/prisma:/app/api/prisma
+      - ./scanner:/app/scanner:ro
+      - ./forms:/app/forms:ro
+      - ./models:/app/models:ro
+      - ./storage:/app/storage
+    command: sh -c "npx prisma migrate deploy && npx prisma generate && exec npm run dev"
+
+volumes:
+  db-data:

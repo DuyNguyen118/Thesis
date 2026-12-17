@@ -1,7 +1,10 @@
 // Nghiệp vụ đăng nhập: kiểm tra mật khẩu, đổi mật khẩu, nạp người dùng của phiên. Không biết gì về HTTP.
 import { prisma } from "@/config/database";
+import { Role } from "@/constants";
 import type { SessionUser } from "@/types";
 import { badRequest, hashPassword, type SessionToken, unauthorized, verifyPassword } from "@/utils";
+import type { LecturerLoginBody, StudentLoginBody } from "@/validators/auth.validator";
+import type { Prisma } from "../../generated/prisma/client";
 
 /** Người dùng + phiên bản phiên: đủ để trả về client và cấp cookie. */
 export interface AuthResult {
@@ -30,13 +33,19 @@ function toAuthResult({ id, email, fullName, role, mustChangePassword, sessionVe
   };
 }
 
-/** Email + mật khẩu đúng và tài khoản còn hoạt động -> người dùng; ngược lại null. */
-export async function verifyCredentials(email: string, password: string): Promise<AuthResult | null> {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { ...SESSION_USER_SELECT, passwordHash: true },
-  });
-  // luôn chạy bcrypt (kể cả khi không có tài khoản) để thời gian phản hồi không lộ email nào tồn tại
+/** Sinh viên: MSSV (students.student_code) + mật khẩu. Sai hoặc tài khoản bị khóa -> null. */
+export function verifyStudent({ studentId, password }: StudentLoginBody): Promise<AuthResult | null> {
+  return verifyCredentials({ role: Role.STUDENT, student: { studentCode: studentId } }, password);
+}
+
+/** Giảng viên / khoa: email + mật khẩu. Sai hoặc tài khoản bị khóa -> null. */
+export function verifyLecturer({ email, password }: LecturerLoginBody): Promise<AuthResult | null> {
+  return verifyCredentials({ role: { not: Role.STUDENT }, email }, password);
+}
+
+async function verifyCredentials(where: Prisma.UserWhereInput, password: string): Promise<AuthResult | null> {
+  const user = await prisma.user.findFirst({ where, select: { ...SESSION_USER_SELECT, passwordHash: true } });
+  // luôn chạy bcrypt (kể cả khi không có tài khoản) để thời gian phản hồi không lộ MSSV / email nào tồn tại
   const ok = await verifyPassword(password, user?.passwordHash ?? null);
   if (!user || !ok || !user.isActive) return null;
   return toAuthResult(user);

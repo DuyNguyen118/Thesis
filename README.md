@@ -25,8 +25,9 @@ Máy tìm ô và bảng, nhận ô nào được đánh dấu, ghép vào đúng
 ## 1. Kiến trúc
 
 ```
- Trình duyệt ──► web/ (Next.js, giao diện) ──HTTP/JSON──► api/ (Express + Prisma) ──► PostgreSQL
-                                                              │
+ Sinh viên  ──► web-student/  (Vite + React) ──┐
+                                               ├─HTTP/JSON─► api/ (Express + Prisma) ──► PostgreSQL
+ Giảng viên ──► web-lecturer/ (Vite + React) ──┘              │
                                                               └─ hàng đợi, 1 file/lần ─► python -m scanner.pipeline.extract
                                                                                           (OpenCV + Tesseract + CNN)
 ```
@@ -80,7 +81,9 @@ Thesis/
 │       ├── services/         #   nghiệp vụ, phân quyền, hàng đợi quét (không biết HTTP)
 │       ├── types/            #   SessionUser, kiểu res.locals
 │       └── scripts/seed.ts   #   tài khoản mẫu (dev)
-├── web/                      # Frontend Next.js 16
+├── docker-compose.yml        # Backend dev: PostgreSQL + API (ảnh: api/Dockerfile)
+├── web-student/              # Web sinh viên: Vite + React Router (đường dẫn: src/App.tsx, màn hình: src/screens/)
+├── web-lecturer/             # Web giảng viên: cùng cấu trúc, dự án độc lập
 ├── docs/                     # tài liệu làm việc riêng (không commit)
 ├── README.md
 │
@@ -97,19 +100,81 @@ Mọi lệnh chạy từ **thư mục gốc** `Thesis/`, dạng module: `python 
 
 ## 3. Cài đặt
 
-Lệnh viết cho **Git Bash** (terminal của VS Code), chạy tại `c:/dev/Thesis`.
+Backend chạy bằng **Docker**. Lệnh viết cho **Git Bash** (terminal của VS Code), chạy tại `c:/dev/Thesis`.
 
 ### 3.1. Yêu cầu
 
-| Thành phần | Phiên bản | Ghi chú |
-| :--- | :--- | :--- |
-| Windows | 10 / 11 | |
-| Python | 3.12+ (x64) | |
-| Tesseract OCR | 5.x | Cài tại `C:\Program Files\Tesseract-OCR\`; nên thêm gói tiếng Việt `vie` |
-| Node.js | 22+ | kèm npm |
-| PostgreSQL | 18 | Bản cài native cho Windows (kèm pgAdmin) |
+| Thành phần | Dùng để |
+| :--- | :--- |
+| Docker Desktop | Chạy backend: PostgreSQL 18, API, bộ quét (Python + Tesseract có sẵn trong ảnh) |
+| Node.js 22+ (kèm npm) | Chạy `web-student/`, `web-lecturer/`; gợi ý code và kiểm tra kiểu cho `api/` trong VS Code |
+| Python 3.12+ (x64), Tesseract 5.x | Chỉ khi dùng `scanner/tools` (mục 3.5) |
 
-### 3.2. Python
+### 3.2. Chạy backend
+
+Lần đầu:
+
+```bash
+cp api/.env.example api/.env               # 1. tạo .env rồi điền JWT_SECRET (≥ 32 ký tự), tạo chuỗi bằng lệnh dưới
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+docker compose up                          # 2. tải, build (lâu) rồi chạy; tự tạo bảng
+docker compose exec api npm run db:seed    # 3. tài khoản mẫu (mở terminal khác)
+(cd api && npm install)                    # 4. thư viện cho VS Code (cần có api/.env trước)
+```
+
+Các lần sau chỉ cần mở Docker Desktop và chạy `docker compose up`. API: <http://localhost:4000>, Swagger: <http://localhost:4000/api/docs>, kiểm tra: `curl localhost:4000/api/health`.
+
+| Việc | Lệnh |
+| :--- | :--- |
+| Chạy nền / xem log | `docker compose up -d` / `docker compose logs -f api` |
+| Dừng (giữ dữ liệu) | `Ctrl+C` hoặc `docker compose down` |
+| Sau khi đổi `api/package.json`, `api/tsconfig.json`, `scanner/requirements.txt` | `docker compose up --build` |
+| Tạo migration sau khi sửa `schema.prisma` | `docker compose exec api npx prisma migrate dev --name <ten>`, rồi `docker compose restart api` và `(cd api && npm run db:generate)` để VS Code nhận kiểu mới |
+| Mở SQL | `docker compose exec db psql -U thesis` |
+| **Xóa sạch** database | `docker compose down -v` |
+
+- Sửa code trong `api/src` thì server tự khởi động lại; sửa `scanner/pipeline` có hiệu lực từ lần quét sau.
+- pgAdmin: `localhost:5432`, user / mật khẩu / database đều là `thesis`. Dữ liệu nằm trong volume `thesis_db-data` của Docker.
+- File upload và kết quả quét nằm ở `storage/` trên máy.
+
+### 3.3. Biến môi trường và tài khoản mẫu
+
+Biến trong `api/.env` (không nằm trong git; sai / thiếu thì server dừng và báo tên biến). Các biến có dấu (\*) được `docker-compose.yml` đặt sẵn, giá trị trong `.env` chỉ dùng khi chạy không qua Docker:
+
+| Biến | Ý nghĩa | Mặc định |
+| :--- | :--- | :--- |
+| `JWT_SECRET` | Khóa ký phiên đăng nhập, ≥ 32 ký tự | (bắt buộc) |
+| `WEB_ORIGIN` | Các địa chỉ web được gọi API, cách nhau bằng dấu phẩy | `http://localhost:3000,http://localhost:3001` |
+| `UPLOAD_ROLES` | Vai trò được upload, phân cách bằng dấu phẩy (`STUDENT`, `LECTURER`, `STAFF`; đã chốt: sinh viên tự nộp) | `STUDENT` |
+| `MAX_UPLOAD_MB`, `SCAN_TIMEOUT_S` | Giới hạn file, thời gian quét tối đa | `30`, `300` |
+| `EXTRACT_MODULE` | Module bộ quét, chạy `python -m` từ gốc repo | `scanner.pipeline.extract` |
+| `DATABASE_URL` (\*) | Kết nối PostgreSQL | (bắt buộc) |
+| `PORT` (\*) | Cổng API | `4000` |
+| `PYTHON`, `STORAGE_DIR` (\*) | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../storage` |
+| `NODE_ENV` (\*) | `development` / `production`. Bỏ trống: `npm run dev` = development, `npm start` (bản build) = production | tự nhận |
+
+Tài khoản mẫu (`db:seed`), mật khẩu chung `Thesis@123`:
+
+| Email | Vai trò |
+| :--- | :--- |
+| `lecturer@test.local` | LECTURER – giảng viên hướng dẫn: xem, sửa, duyệt |
+| `staff@test.local` | STAFF – khoa: thấy mọi sinh viên |
+| `student@test.local` | STUDENT – MSSV `ITITIU00001`, GVHD là `lecturer` |
+
+### 3.4. Frontend `web-student/`, `web-lecturer/`
+
+Hai dự án độc lập, mỗi web chạy ở một terminal:
+
+```bash
+cd web-student  && npm install && npm run dev    # web sinh viên: http://localhost:3000
+cd web-lecturer && npm install && npm run dev    # web giảng viên: http://localhost:3001
+```
+
+`components/ui`, `lib`, `styles` được chép riêng ở mỗi web: sửa một bên không ảnh hưởng bên kia.
+
+### 3.5. Python cho `scanner/tools`
+
+Chỉ cần khi đo đạc, gán nhãn, train CNN. Cài Tesseract 5.x tại `C:\Program Files\Tesseract-OCR\`, rồi:
 
 ```bash
 python -m venv .venv
@@ -120,62 +185,25 @@ python -m scanner.tools.debug_scan data/samples/M03_LABOUR-MARKET-FEEDBACK.pdf  
 # models/marker_cnn.pt có trong repo; mất thì train lại: python -m scanner.tools.train_cnn --fold -1
 ```
 
-### 3.3. PostgreSQL
+### 3.6. Chạy API không qua Docker (dự phòng)
 
-Tạo tài khoản và database riêng cho ứng dụng (đăng nhập bằng `postgres` hoặc một superuser):
+Cần mục 3.5 và một PostgreSQL 18 (bản cài trên Windows, hoặc chỉ chạy `docker compose up -d db`). Với bản cài trên Windows, tạo tài khoản và database trước:
 
 ```bash
 psql -U postgres -h localhost -c "CREATE USER thesis WITH PASSWORD 'thesis' CREATEDB;" -c "CREATE DATABASE thesis OWNER thesis;"
 ```
 
-- `CREATEDB` cần cho `prisma migrate dev` (tạo database tạm để so sánh schema).
-- Git Bash không hiện được ô nhập mật khẩu của `psql` → thêm `winpty` trước lệnh, hoặc `PGPASSWORD=... psql ...`.
-- Xem bảng: `npm run db:studio` (trong `api/`), hoặc pgAdmin → Register Server (`localhost:5432`, database `thesis`).
-
-### 3.4. Backend `api/`
-
-Làm **đúng thứ tự**: phải có `.env` trước `npm install`, vì `postinstall` chạy `prisma generate` và `prisma7.config.ts` cần `DATABASE_URL`.
+Sau đó sửa `DATABASE_URL` trong `api/.env` cho đúng, rồi:
 
 ```bash
 cd api
-cp .env.example .env                 # 1. tạo .env, sửa DATABASE_URL và JWT_SECRET
-node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"   #    chuỗi cho JWT_SECRET (≥ 32 ký tự)
-npm install                          # 2. cài gói + tự sinh Prisma Client (postinstall)
-npm run db:migrate                   # 3. tạo bảng (DB mới); DB đã có bảng: npx prisma migrate status
-npm run db:seed                      # 4. 3 tài khoản mẫu, mật khẩu Thesis@123 (chỉ DB mới)
-npm run dev                          # 5. http://localhost:4000 ; kiểm tra: curl localhost:4000/api/health
+npm install                          # cài gói + tự sinh Prisma Client
+npm run db:migrate                   # tạo bảng
+npm run db:seed                      # tài khoản mẫu (chỉ DB mới)
+npm run dev                          # http://localhost:4000
 ```
 
-`api/.env` và `api/generated/` không nằm trong git. Mất `.env` thì tạo lại theo bước 1. Mất `generated/` thì chạy `npm run db:generate`, hoặc `npm install` cũng tự sinh lại.
-
-Biến trong `api/.env` (kiểm tra khi khởi động: sai / thiếu thì server dừng và báo tên biến):
-
-| Biến | Ý nghĩa | Mặc định |
-| :--- | :--- | :--- |
-| `DATABASE_URL` | Kết nối PostgreSQL | (bắt buộc) |
-| `JWT_SECRET` | Khóa ký phiên đăng nhập, ≥ 32 ký tự | (bắt buộc) |
-| `NODE_ENV` | `development` / `production`. Bỏ trống: `npm run dev` = development, `npm start` (bản build) = production | tự nhận |
-| `PORT`, `WEB_ORIGIN` | Cổng API, địa chỉ web được gọi API | `4000`, `http://localhost:3000` |
-| `PYTHON`, `STORAGE_DIR` | Đường dẫn (tính từ `api/`) | `../.venv/Scripts/python.exe`, `../storage` |
-| `EXTRACT_MODULE` | Module bộ quét, chạy `python -m` từ gốc repo | `scanner.pipeline.extract` |
-| `UPLOAD_ROLES` | Vai trò được upload, phân cách bằng dấu phẩy (`STUDENT`, `LECTURER`, `STAFF`; đã chốt: sinh viên tự nộp) | `STUDENT` |
-| `MAX_UPLOAD_MB`, `SCAN_TIMEOUT_S` | Giới hạn file, thời gian quét tối đa | `30`, `300` |
-
-Tài khoản mẫu (`npm run db:seed`):
-
-| Email | Vai trò |
-| :--- | :--- |
-| `lecturer@test.local` | LECTURER – giảng viên hướng dẫn: xem, sửa, duyệt |
-| `staff@test.local` | STAFF – khoa: thấy mọi sinh viên |
-| `student@test.local` | STUDENT – MSSV `ITITIU00001`, GVHD là `lecturer` |
-
-### 3.5. Frontend `web/`
-
-```bash
-cd web
-npm install
-npm run dev                          # http://localhost:3000
-```
+Không chạy song song với Docker: API trùng cổng 4000, PostgreSQL trùng cổng 5432.
 
 ---
 
@@ -242,14 +270,15 @@ Câu người điền bỏ trống thật: thêm `"known_blank": ["<câu>"]` ho�
 
 Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `httpOnly`; các route khác cần cookie này. Lỗi luôn có dạng `{ error, details? }` (`details` chỉ ra trường sai khi body sai định dạng).
 
-**Tài liệu API (Swagger):** mở <http://localhost:4000/api/docs> khi `npm run dev`. Bấm **Try it out** ở `POST /auth/login` để đăng nhập, sau đó các request khác tự gửi cookie. Spec OpenAPI thô ở `/api/docs.json` (import được vào Postman). Swagger **tắt ở production** (trả 404). Spec nằm ở `api/src/docs/openapi.ts`, nên khi thêm hoặc đổi route nhớ sửa cả file này. Body request lấy từ schema zod trong `validators/`.
+**Tài liệu API (Swagger):** mở <http://localhost:4000/api/docs> khi backend đang chạy. Bấm **Try it out** ở `POST /auth/login/student` (hoặc `/lecturer`) để đăng nhập, sau đó các request khác tự gửi cookie. Spec OpenAPI thô ở `/api/docs.json` (import được vào Postman). Swagger **tắt ở production** (trả 404). Spec nằm ở `api/src/docs/openapi.ts`, nên khi thêm hoặc đổi route nhớ sửa cả file này. Body request lấy từ schema zod trong `validators/`.
 
 **Phiên đăng nhập:** token chỉ mang id + `sessionVersion`; người dùng được đọc lại từ DB mỗi request. Đổi mật khẩu / khoa đặt lại mật khẩu → mọi phiên cũ hết hiệu lực ngay; tài khoản bị khóa (`is_active = false`) → bị đăng xuất ngay. Tài khoản còn mật khẩu tạm (`mustChangePassword`) chỉ gọi được `/auth/me`, `/auth/change-password`, `/auth/logout`. Đăng nhập / đổi mật khẩu sai 5 lần → khóa 15 phút (429).
 
 | Phương thức | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :--- | :--- |
 | GET | `/health` | – | `{ ok, db: "up" }`; 503 khi mất kết nối DB |
-| POST | `/auth/login` | – | `{email, password}` → cookie phiên (8 giờ) |
+| POST | `/auth/login/student` | – | Web sinh viên: `{studentId, password}` (`studentId` = MSSV) → cookie phiên (8 giờ) |
+| POST | `/auth/login/lecturer` | – | Web giảng viên, khoa: `{email, password}` → cookie phiên (8 giờ) |
 | POST | `/auth/logout` | – | Xóa cookie (204) |
 | GET | `/auth/me` | đăng nhập | Người dùng hiện tại |
 | POST | `/auth/change-password` | đăng nhập | `{currentPassword, newPassword}` → bỏ mật khẩu tạm, thu hồi mọi phiên cũ, cấp cookie mới |
@@ -266,7 +295,7 @@ Phạm vi xem: sinh viên – bài của mình; giảng viên – sinh viên mì
 Thử bằng `curl`:
 
 ```bash
-curl -c /tmp/ck.txt -H "Content-Type: application/json" -d '{"email":"student@test.local","password":"Thesis@123"}' http://localhost:4000/api/auth/login
+curl -c /tmp/ck.txt -H "Content-Type: application/json" -d '{"studentId":"ITITIU00001","password":"Thesis@123"}' http://localhost:4000/api/auth/login/student
 curl -b /tmp/ck.txt -F "formType=M02" -F "file=@data/samples/Data1.1.pdf" http://localhost:4000/api/submissions
 curl -b /tmp/ck.txt http://localhost:4000/api/submissions/<id>   # id (UUID) lấy từ response upload; sau ~30 giây: scanStatus DONE
 ```
@@ -280,8 +309,10 @@ curl -b /tmp/ck.txt http://localhost:4000/api/submissions/<id>   # id (UUID) l�
 | `result.json` có cờ `cnn_unavailable` (error), `output/*_scan.json` không có `cnn_p` | Thiếu / hỏng `models/marker_cnn.pt` → máy chỉ dùng luật, sót thêm dấu nhạt | Lấy lại file từ git, hoặc `python -m scanner.tools.train_cnn --fold -1` |
 | `Cannot find module '../generated/prisma/client'` | Chưa sinh Prisma Client (Prisma 7 không tự sinh sau migrate) | `npm run db:generate` (hoặc `npm install`) |
 | `generated\prisma exists and is not empty but doesn't look like a generated Prisma Client` | `api/generated/prisma` chỉ còn sót một phần | Xóa `api/generated/prisma` rồi `npm run db:generate` |
-| `npm install` lỗi ở bước `postinstall` (thiếu `DATABASE_URL`) | Chưa có `api/.env` | Tạo `.env` (mục 3.4 bước 1) rồi `npm install` lại |
+| `npm install` lỗi ở bước `postinstall` (thiếu `DATABASE_URL`) | Chưa có `api/.env` | Tạo `.env` (mục 3.2 bước 1) rồi `npm install` lại |
 | `permission denied to create database` khi migrate | User `thesis` thiếu quyền `CREATEDB` | `ALTER USER thesis CREATEDB;` |
+| `docker compose up` báo cổng 5432 / 4000 đã được dùng | PostgreSQL cài trên Windows hoặc `npm run dev` của `api/` đang chạy | `Stop-Service postgresql-x64-18` (PowerShell admin), tắt `npm run dev` |
+| `docker compose` báo không kết nối được `dockerDesktopLinuxEngine` | Chưa mở Docker Desktop | Mở Docker Desktop, đợi chạy xong rồi thử lại |
 | Bản nộp `FAILED` | Python / đường dẫn / PDF hỏng | Xem cột `scan_error` trong bảng `submissions` |
 | Quên mật khẩu `postgres` | | Tạm đổi `scram-sha-256` → `trust` trong `C:\Program Files\PostgreSQL\18\data\pg_hba.conf` (dòng `127.0.0.1` và `::1`), `Restart-Service postgresql-x64-18` (PowerShell admin), `ALTER USER postgres WITH PASSWORD '...'`, rồi **đổi lại** `scram-sha-256` |
 | Lỗi tiếng Việt khi in | Thiếu UTF-8 | `export PYTHONIOENCODING=utf-8` |

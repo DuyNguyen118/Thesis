@@ -119,6 +119,23 @@ const schemas = {
       createdAt: { type: "string", format: "date-time" },
     },
   },
+  StudentProfile: {
+    type: "object",
+    required: ["id", "studentCode", "fullName", "email", "company", "term", "supervisor"],
+    properties: {
+      id: uuid({ description: "students.id" }),
+      studentCode: { type: "string", description: "MSSV" },
+      fullName: { type: "string" },
+      email: nullable("string"),
+      company: nullable("string"),
+      term: nullable("string", { examples: ["2026-HK1"] }),
+      supervisor: {
+        type: ["object", "null"],
+        description: "Giảng viên hướng dẫn; null nếu chưa phân công",
+        properties: { fullName: { type: "string" } },
+      },
+    },
+  },
   StudentCredentials: {
     type: "object",
     description: "Tài khoản + mật khẩu tạm khoa phát cho sinh viên (tạo mới / đặt lại mật khẩu).",
@@ -316,6 +333,19 @@ const paths = {
         401: unauthorized,
         403: tempPasswordForbidden,
         409: error("MSSV hoặc email đã tồn tại"),
+      },
+    },
+  },
+  "/students/me": {
+    get: {
+      tags: ["Sinh viên"],
+      summary: "Sinh viên xem hồ sơ của mình",
+      description: "Chỉ STUDENT.",
+      responses: {
+        200: json({ type: "object", properties: { student: ref("StudentProfile") } }, "OK"),
+        401: unauthorized,
+        403: tempPasswordForbidden,
+        404: error("Tài khoản chưa gắn với hồ sơ sinh viên"),
       },
     },
   },

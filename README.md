@@ -282,6 +282,7 @@ Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `http
 | POST | `/auth/logout` | – | Xóa cookie (204) |
 | GET | `/auth/me` | đăng nhập | Người dùng hiện tại |
 | POST | `/auth/change-password` | đăng nhập | `{currentPassword, newPassword}` → bỏ mật khẩu tạm, thu hồi mọi phiên cũ, cấp cookie mới |
+| GET | `/students/me` | STUDENT | Hồ sơ của mình: MSSV, họ tên, email, công ty, đợt thực tập, giảng viên hướng dẫn |
 | POST | `/students` | STAFF | Nhập danh sách sinh viên → tài khoản + mật khẩu tạm (≤ 500 / lần) |
 | POST | `/students/:id/reset-password` | STAFF | Mật khẩu tạm mới, thu hồi mọi phiên của sinh viên |
 | POST | `/submissions` | `UPLOAD_ROLES` | Upload multipart: `file` (PDF), `formType` (M02/M03), `studentId` (khi khoa upload hộ) → vào hàng đợi quét |

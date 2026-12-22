@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import logo from "@/assets/IU.png";
 import { Block, Button, Input } from "@/components/ui";
@@ -28,8 +28,7 @@ export default function ChangePasswordPage() {
     const [error, setError] = useState("")
     const [loading, setLoading] = useState(false)
 
-    const submit = (e: FormEvent) => {
-        e.preventDefault()
+    const submit = () => {
         if (loading) return
         const message = validate(currentPassword, newPassword, confirmPassword)
         setError(message)
@@ -68,7 +67,7 @@ export default function ChangePasswordPage() {
                     </p>
                 </Block>
 
-                <form onSubmit={submit} className="flex flex-col gap-2 p-4">
+                <Block className="gap-2 p-4">
                     {fields.map(({ label, value, onChange }) => (
                         <Block key={label}>
                             <p className="text-default font-[500] text-body-md">{label}</p>
@@ -78,7 +77,7 @@ export default function ChangePasswordPage() {
 
                     {error && <p role="alert" className="text-error font-[500] text-body-md">{error}</p>}
 
-                    <Button type="submit" className="mt-1 py-2.5">
+                    <Button type="button" onClick={submit} className="mt-1 py-2.5">
                         <p className="text-white-default font-[600] text-body-md">
                             {loading ? "Đang đổi mật khẩu..." : "Đổi mật khẩu"}
                         </p>
@@ -88,7 +87,7 @@ export default function ChangePasswordPage() {
                             <p className="text-default font-[600] text-body-md">Hủy</p>
                         </Button>
                     )}
-                </form>
+                </Block>
             </Block>
         </Block>
     );

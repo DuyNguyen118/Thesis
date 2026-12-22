@@ -2,3 +2,4 @@
 export * from "./block";
 export * from "./button";
 export * from "./input";
+export * from "./report-status-badge";

@@ -1,7 +1,14 @@
 // Nghiệp vụ hồ sơ sinh viên: khoa nhập danh sách theo MSSV, máy tạo tài khoản STUDENT với mật khẩu tạm;
 // khoa đặt lại mật khẩu khi sinh viên quên. Không có đăng ký tự do: tài khoản sinh viên chỉ sinh ra từ đây (hoặc seed khi dev).
 import { prisma } from "@/config/database";
-import { Role, STUDENT_BRIEF_SELECT } from "@/constants";
+import {
+  FormType,
+  REPORT_STATUS_BY_REVIEW,
+  ReportStatus,
+  ReviewStatus,
+  Role,
+  STUDENT_BRIEF_SELECT,
+} from "@/constants";
 import {
   badRequest,
   conflict,
@@ -32,7 +39,22 @@ function toCredentials(
   return { ...student, email: user.email, userId: user.id, password };
 }
 
-/** Hồ sơ của sinh viên đang đăng nhập, kèm tên giảng viên hướng dẫn (null nếu chưa phân công). */
+/** Trạng thái báo cáo của một biểu mẫu; note = lý do giảng viên ghi (khi yêu cầu nộp lại). */
+export interface ReportInfo {
+  status: ReportStatus;
+  note: string | null;
+  submittedAt: Date | null; // lúc nộp bản mới nhất
+}
+
+function toReportInfo(latest?: { reviewStatus: ReviewStatus; reviewNote: string | null; createdAt: Date }): ReportInfo {
+  if (!latest) return { status: ReportStatus.NOT_SUBMITTED, note: null, submittedAt: null };
+  return {
+    status: REPORT_STATUS_BY_REVIEW[latest.reviewStatus],
+    note: latest.reviewNote,
+    submittedAt: latest.createdAt,
+  };
+}
+
 export async function getStudentProfile(userId: string) {
   const student = await prisma.student.findUnique({
     where: { userId },
@@ -42,10 +64,21 @@ export async function getStudentProfile(userId: string) {
       company: true,
       term: true,
       supervisor: { select: { fullName: true } },
+      // bản mới nhất của mỗi biểu mẫu
+      submissions: {
+        distinct: ["formType"],
+        orderBy: { createdAt: "desc" },
+        select: { formType: true, reviewStatus: true, reviewNote: true, createdAt: true },
+      },
     },
   });
   if (!student) throw notFound("Tài khoản chưa gắn với hồ sơ sinh viên");
-  return student;
+
+  const { submissions, ...profile } = student;
+  const reports = Object.fromEntries(
+    Object.values(FormType).map((form) => [form, toReportInfo(submissions.find((s) => s.formType === form))]),
+  ) as Record<FormType, ReportInfo>;
+  return { ...profile, reports };
 }
 
 /** Chặn trước khi ghi: trùng trong danh sách (400), đã có trong DB (409), supervisorId không phải giảng viên (400). */

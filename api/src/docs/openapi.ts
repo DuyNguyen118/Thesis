@@ -11,6 +11,7 @@ import {
   PASSWORD_LENGTH,
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
+  ReportStatus,
   ReviewStatus,
   Role,
   ScanStatus,
@@ -20,6 +21,7 @@ import {
 import { M02_QUESTIONS, M03_QUESTIONS } from "@/services/answers.mapping";
 import { changePasswordSchema, lecturerLoginSchema, studentLoginSchema } from "@/validators/auth.validator";
 import { createStudentsSchema } from "@/validators/student.validator";
+import { reviewSchema } from "@/validators/submission.validator";
 
 function jsonSchema(schema: z.ZodType) {
   // io "input": mô tả dữ liệu client gửi lên (trước chuẩn hóa), và không lỗi nếu schema có .transform()
@@ -86,6 +88,22 @@ const schemas = {
   FormType: { type: "string", enum: Object.values(FormType) },
   ScanStatus: { type: "string", enum: Object.values(ScanStatus) },
   ReviewStatus: { type: "string", enum: Object.values(ReviewStatus) },
+  ReportStatus: {
+    type: "string",
+    enum: Object.values(ReportStatus),
+    description:
+      "Suy ra từ bản nộp mới nhất của biểu mẫu: không có bản nộp -> NOT_SUBMITTED; reviewStatus PENDING -> SUBMITTED, " +
+      "APPROVED -> COMPLETED, REJECTED -> RESUBMIT_REQUIRED.",
+  },
+  ReportInfo: {
+    type: "object",
+    required: ["status", "note", "submittedAt"],
+    properties: {
+      status: ref("ReportStatus"),
+      note: nullable("string", { description: "Lý do giảng viên ghi khi duyệt / yêu cầu nộp lại" }),
+      submittedAt: nullable("string", { format: "date-time", description: "Lúc nộp bản mới nhất" }),
+    },
+  },
   User: {
     type: "object",
     description: "Người dùng đang đăng nhập (đọc từ DB mỗi request).",
@@ -121,7 +139,7 @@ const schemas = {
   },
   StudentProfile: {
     type: "object",
-    required: ["id", "studentCode", "fullName", "email", "company", "term", "supervisor"],
+    required: ["id", "studentCode", "fullName", "email", "company", "term", "supervisor", "reports"],
     properties: {
       id: uuid({ description: "students.id" }),
       studentCode: { type: "string", description: "MSSV" },
@@ -133,6 +151,12 @@ const schemas = {
         type: ["object", "null"],
         description: "Giảng viên hướng dẫn; null nếu chưa phân công",
         properties: { fullName: { type: "string" } },
+      },
+      reports: {
+        type: "object",
+        description: "Trạng thái báo cáo theo từng biểu mẫu",
+        required: Object.values(FormType),
+        properties: Object.fromEntries(Object.values(FormType).map((form) => [form, ref("ReportInfo")])),
       },
     },
   },
@@ -373,7 +397,8 @@ const paths = {
       summary: "Upload bản scan M02/M03 (PDF) → vào hàng đợi quét",
       description:
         `Vai trò được upload: \`UPLOAD_ROLES\` (hiện tại: ${config.uploadRoles.join(", ")}). ` +
-        `Sinh viên chỉ nộp cho hồ sơ của mình. PDF ≤ ${config.maxUploadMb} MB, nội dung phải bắt đầu bằng %PDF.`,
+        `Sinh viên chỉ nộp cho hồ sơ của mình. PDF ≤ ${config.maxUploadMb} MB, nội dung phải bắt đầu bằng %PDF. ` +
+        "Biểu mẫu đã được giảng viên duyệt (bản mới nhất APPROVED) thì không nộp lại được (409).",
       requestBody: {
         required: true,
         content: {
@@ -395,6 +420,7 @@ const paths = {
         400: error("Thiếu file / không phải PDF / formType sai"),
         401: unauthorized,
         403: error("Còn mật khẩu tạm / vai trò không được upload / không có quyền với sinh viên này"),
+        409: error("Biểu mẫu này đã được giảng viên duyệt"),
         413: error(`File quá ${config.maxUploadMb} MB`),
       },
     },
@@ -445,6 +471,38 @@ const paths = {
         ),
         401: unauthorized,
         404: error("Không có hoặc không được xem (không phân biệt để không lộ bản nộp tồn tại)"),
+      },
+    },
+  },
+  "/submissions/{id}/review": {
+    patch: {
+      tags: ["Bản nộp"],
+      summary: "Giảng viên duyệt / yêu cầu nộp lại bản nộp",
+      description:
+        "Chỉ LECTURER, với sinh viên mình hướng dẫn. APPROVED -> sinh viên thấy \"Hoàn thành báo cáo\"; " +
+        "REJECTED (bắt buộc `note`, ví dụ bản scan mờ / quét ra quá ít thông tin) -> \"Yêu cầu nộp lại báo cáo\". " +
+        "Chỉ duyệt được bản mới nhất của (sinh viên, biểu mẫu), sau khi quét xong; bản quét lỗi chỉ có thể REJECTED. " +
+        "Sinh viên nộp bản mới thì trạng thái tự về \"Đã nộp báo cáo\".",
+      parameters: [idParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: jsonSchema(reviewSchema),
+            examples: {
+              approve: { value: { status: ReviewStatus.APPROVED } },
+              reject: { value: { status: ReviewStatus.REJECTED, note: "Bản scan bị mờ, chụp lại rõ hơn" } },
+            },
+          },
+        },
+      },
+      responses: {
+        200: json({ type: "object", properties: { submission: ref("Submission") } }, "Đã lưu kết quả duyệt"),
+        400: error("Body sai / REJECTED thiếu note / chưa quét xong / duyệt bản quét lỗi"),
+        401: unauthorized,
+        403: tempPasswordForbidden,
+        404: error("Không có hoặc không được xem"),
+        409: error("Sinh viên đã nộp bản mới hơn"),
       },
     },
   },

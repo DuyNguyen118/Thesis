@@ -7,8 +7,9 @@ import {
   getSubmissionDetail,
   listSubmissions,
   resolveResultFile,
+  reviewSubmission,
 } from "@/services/submission.service";
-import type { UploadBody } from "@/validators/submission.validator";
+import type { ReviewBody, UploadBody } from "@/validators/submission.validator";
 
 export async function upload(req: Request, res: Response) {
   const body = req.body as UploadBody;
@@ -28,6 +29,11 @@ export async function list(_req: Request, res: Response) {
 
 export async function detail(req: Request, res: Response) {
   res.json(await getSubmissionDetail(currentUser(res), String(req.params.id)));
+}
+
+export async function review(req: Request, res: Response) {
+  const submission = await reviewSubmission(currentUser(res), String(req.params.id), req.body as ReviewBody);
+  res.json({ submission });
 }
 
 // GET /:id/files/pages/p1.jpg, /:id/files/crops/company_seal.png

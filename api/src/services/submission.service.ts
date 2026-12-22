@@ -4,11 +4,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "@/config";
 import { prisma } from "@/config/database";
-import { FormType, Role, STUDENT_BRIEF_SELECT } from "@/constants";
+import { FormType, ReviewStatus, Role, ScanStatus, STUDENT_BRIEF_SELECT } from "@/constants";
 import { canSeeStudent, canUpload, studentScope } from "@/services/access.service";
 import { enqueue } from "@/services/scanQueue.service";
 import type { SessionUser } from "@/types";
-import { badRequest, forbidden, isUuid, notFound } from "@/utils";
+import { badRequest, conflict, forbidden, isUuid, notFound } from "@/utils";
+import type { ReviewBody } from "@/validators/submission.validator";
 
 export interface NewSubmission {
   formType: FormType;
@@ -25,6 +26,18 @@ function toPublic<T extends { pdfPath: string; outDir: string }>(sub: T): Omit<T
   return rest;
 }
 
+/** Giảng viên đã duyệt bản mới nhất của biểu mẫu này (báo cáo hoàn thành) thì không nhận bản nộp mới. */
+async function assertNotApproved(studentId: string, formType: FormType) {
+  const latest = await prisma.submission.findFirst({
+    where: { studentId, formType },
+    orderBy: { createdAt: "desc" },
+    select: { reviewStatus: true },
+  });
+  if (latest?.reviewStatus === ReviewStatus.APPROVED) {
+    throw conflict(`Báo cáo ${formType} đã được giảng viên duyệt, không thể nộp lại`);
+  }
+}
+
 export async function createSubmission(user: SessionUser, input: NewSubmission) {
   if (!canUpload(user)) throw forbidden("Vai trò này không được upload");
   if (!input.pdf.subarray(0, 5).toString("latin1").startsWith("%PDF")) throw badRequest("File không phải PDF");
@@ -37,6 +50,7 @@ export async function createSubmission(user: SessionUser, input: NewSubmission) 
         : null;
   if (!student) throw badRequest("Không tìm thấy hồ sơ sinh viên (khoa upload hộ cần studentId)");
   if (!canSeeStudent(user, student)) throw forbidden("Không có quyền với sinh viên này");
+  await assertNotApproved(student.id, input.formType);
 
   // id do Postgres sinh nên phải tạo dòng trước rồi mới biết thư mục lưu file
   const sub = await prisma.submission.create({
@@ -93,6 +107,38 @@ export async function getSubmissionDetail(user: SessionUser, id: string) {
       ? await prisma.m02Answers.findUnique({ where: { submissionId: id } })
       : await prisma.m03Answers.findUnique({ where: { submissionId: id } });
   return { submission: toPublic(submission), answers };
+}
+
+/**
+ * Giảng viên hướng dẫn duyệt / trả lại bản nộp. Chỉ duyệt bản mới nhất của (sinh viên, biểu mẫu) vì trạng thái
+ * báo cáo sinh viên thấy lấy từ bản đó; bản quét lỗi (FAILED) chỉ có thể trả lại.
+ */
+export async function reviewSubmission(user: SessionUser, id: string, input: ReviewBody) {
+  const sub = await getVisibleSubmission(user, id);
+  if (sub.scanStatus === ScanStatus.QUEUED || sub.scanStatus === ScanStatus.SCANNING) {
+    throw badRequest("Bản nộp chưa quét xong");
+  }
+  if (input.status === ReviewStatus.APPROVED && sub.scanStatus !== ScanStatus.DONE) {
+    throw badRequest("Bản quét bị lỗi: chỉ có thể yêu cầu nộp lại");
+  }
+
+  const latest = await prisma.submission.findFirst({
+    where: { studentId: sub.studentId, formType: sub.formType },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (latest?.id !== sub.id) throw conflict("Sinh viên đã nộp bản mới hơn: hãy duyệt bản mới nhất");
+
+  return prisma.submission.update({
+    where: { id: sub.id },
+    data: {
+      reviewStatus: input.status,
+      reviewNote: input.note || null,
+      reviewedById: user.id,
+      reviewedAt: new Date(),
+    },
+    omit: { ...PRIVATE_FIELDS, result: true },
+  });
 }
 
 /** Đường dẫn tuyệt đối của ảnh trang / ảnh cắt; chặn "../" thoát khỏi thư mục kết quả, chỉ cho .jpg/.png. */

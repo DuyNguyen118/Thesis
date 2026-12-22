@@ -11,6 +11,14 @@ export function logout() {
   return apiPost<null>("/auth/logout", {})
 }
 
+/**
+ * Đổi mật khẩu của chính mình (dùng được cả khi còn mật khẩu tạm). Thành công: API cấp cookie phiên mới,
+ * mọi phiên cũ hết hiệu lực, user trả về đã có mustChangePassword = false.
+ */
+export function changePassword(currentPassword: string, newPassword: string) {
+  return apiPost<{ user: User }>("/auth/change-password", { currentPassword, newPassword })
+}
+
 /** Người dùng của phiên hiện tại. Chưa đăng nhập hoặc phiên hết hạn thì ném ApiError 401. */
 export function getCurrentUser() {
   return apiGet<{ user: User }>("/auth/me")

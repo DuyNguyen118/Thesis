@@ -20,7 +20,8 @@ export default function LoginPage() {
         setLoading(true)
         setError("")
         loginStudent(studentId, password)
-            .then(() => navigate("/profile", { replace: true }))
+            // tài khoản khoa vừa tạo / vừa đặt lại mật khẩu: phải đổi mật khẩu tạm trước
+            .then(({ user }) => navigate(user.mustChangePassword ? "/change-password" : "/profile", { replace: true }))
             .catch((err: Error) => setError(err.message))
             .finally(() => setLoading(false))
     }

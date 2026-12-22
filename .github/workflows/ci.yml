@@ -1,0 +1,59 @@
+# Kiểm tra mỗi pull request vào develop / main: mỗi app một job chạy song song.
+# Muốn PR đỏ thì không merge được: GitHub -> Settings -> Branches -> bật "Require status checks to pass" cho 3 job dưới.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+# Push thêm commit vào PR thì hủy lần chạy cũ đang dở
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci # postinstall: prisma generate
+      - run: npm run typecheck
+
+  web-student:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-student
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-student/package-lock.json
+      - run: npm ci
+      - run: npm test # style + import (tests/*.test.js)
+      - run: npm run build # tsc + vite build
+
+  web-lecturer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-lecturer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-lecturer/package-lock.json
+      - run: npm ci
+      - run: npm run build # tsc + vite build

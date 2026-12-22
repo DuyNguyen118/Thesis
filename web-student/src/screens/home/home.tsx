@@ -1,3 +1,9 @@
+import { Block } from "@/components/ui";
+
 export default function Home() {
-  return <h1>Hello trang chủ</h1>;
+    return (
+        <Block center>
+            <p className="text-description text-body-lg">Tính năng mới</p>
+        </Block>
+    );
 }

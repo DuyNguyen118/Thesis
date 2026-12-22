@@ -5,7 +5,7 @@ import { createCn } from "cn/config"
 export const cn = createCn({
   extend: {
     theme: {
-      text: ["body-lg", "body-md", "body-sm", "caption-lg", "caption-md", "caption-sm"],
+      text: ["heading-lg", "heading-md", "heading-sm","body-lg", "body-md", "body-sm", "caption-lg", "caption-md", "caption-sm"],
     },
   },
 })

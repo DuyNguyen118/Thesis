@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import logo from "@/assets/IU.png";
 import { Block, Button, Input } from "@/components/ui";
 import { loginStudent } from "@/services/auth.service";
 
@@ -19,34 +20,56 @@ export default function LoginPage() {
         setLoading(true)
         setError("")
         loginStudent(studentId, password)
-            .then(() => navigate("/home", { replace: true }))
+            .then(() => navigate("/profile", { replace: true }))
             .catch((err: Error) => setError(err.message))
             .finally(() => setLoading(false))
     }
 
     return (
-        <Block center className="w-3xs">
-            <Input
-                placeholder="MSSV"
-                type="text"
-                value={studentId}
-                onChangeValue={setStudentId}
-                className="mt-3"
+        <Block center className="relative">
+            <img
+                src={logo}
+                alt=""
+                className="absolute inset-0 m-auto size-[min(90vw,90vh)] object-contain opacity-15 pointer-events-none"
             />
-            <Input
-                placeholder="Mật khẩu"
-                type="password"
-                value={password}
-                onChangeValue={setPassword}
-                className="mt-3"
-            />
-            {error && <p className="mt-3 w-full text-error text-body-sm">{error}</p>}
-            <Block className="mt-3 w-full">
-                <Button type="button" onClick={login}>
-                    <p className="text-default font-[600] text-body-md">
-                        {loading ? "Đang đăng nhập..." : "Đăng nhập"}
-                    </p>
-                </Button>
+            <Block className="w-2xs relative bg-base border border-light rounded-xl">
+                <Block center className="pt-5">
+                    <h1 className="text-default font-[600] text-heading-lg">Đăng nhập</h1>
+                </Block>
+
+                <Block className=" gap-2 p-4">
+                    <Block>
+                        <p className="text-default font-[500] text-body-md">Mã số sinh viên</p>
+                        <Input
+                            placeholder="VD: ITITIU00001"
+                            type="text"
+                            value={studentId}
+                            onChangeValue={setStudentId}
+                        />
+                    </Block>
+
+                    <Block>
+                        <p className="text-default font-[500] text-body-md">Mật khẩu</p>
+                        <Input
+                            placeholder="Mật khẩu"
+                            type="password"
+                            value={password}
+                            onChangeValue={setPassword}
+                        />
+                    </Block>
+
+                    {error && <p role="alert" className="text-error font-[500] text-body-md">{error}</p>}
+
+                    <Button type="button" onClick={login} className="mt-1 py-2.5">
+                        <p className="text-white-default font-[600] text-body-md">
+                            {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+                        </p>
+                    </Button>
+
+                    <Block center>
+                        <p className="text-primary font-[500] text-body-md">Quên mật khẩu?</p>
+                    </Block>
+                </Block>
             </Block>
         </Block>
     );

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Block, Button } from "@/components/ui";
+import { Block, Button, ReportStatusBadge } from "@/components/ui";
 import { logout } from "@/services/auth.service";
 import { getMyProfile } from "@/services/student.service";
-import type { StudentProfile } from "@/types/student.type";
+import type { FormType, StudentProfile } from "@/types/student.type";
+
+const FORMS: FormType[] = ["M02", "M03"]
 
 export default function ProfilePage() {
     const navigate = useNavigate()
@@ -40,8 +42,8 @@ export default function ProfilePage() {
 
     return (
         <Block className="p-4">
-            <Block className="w-full bg-base border border-light rounded-xl">
-                <Block className="p-6 border-b border-light">
+            <Block className="w-full bg-base border border-tertiary rounded-xl">
+                <Block className="p-6 border-b border-tertiary">
                     <h1 className="text-default font-[600] text-heading-md">{student.fullName}</h1>
                     <p className="text-description font-[500] text-body-lg">{student.studentCode}</p>
                 </Block>
@@ -58,12 +60,30 @@ export default function ProfilePage() {
                     ))}
                 </Block>
 
+                <Block className="gap-4 px-6 pb-6">
+                    <h2 className="text-default font-[600] text-body-lg">Trạng thái báo cáo</h2>
+                    {FORMS.map((form) => {
+                        const report = student.reports[form]
+                        return (
+                            <Block row key={form} className="gap-4">
+                                <p className="w-40 shrink-0 text-description text-body-md">Báo cáo {form}</p>
+                                <Block className="min-w-0 gap-1">
+                                    <ReportStatusBadge status={report.status} />
+                                    {report.status === "RESUBMIT_REQUIRED" && report.note && (
+                                        <p className="break-words text-description text-body-md">Lý do: {report.note}</p>
+                                    )}
+                                </Block>
+                            </Block>
+                        )
+                    })}
+                </Block>
+
                 <Block className="gap-2 px-6 pb-6">
                     {error && <p role="alert" className="text-error font-[500] text-body-md">{error}</p>}
                     <Button type="button" onClick={() => navigate("/change-password")}>
                         <p className="text-white-default font-[600] text-body-md">Đổi mật khẩu</p>
                     </Button>
-                    <Button type="button" onClick={signOut} className="bg-base border border-light">
+                    <Button type="button" onClick={signOut} className="bg-base border border-tertiary">
                         <p className="text-error font-[600] text-body-md">Đăng xuất</p>
                     </Button>
                 </Block>

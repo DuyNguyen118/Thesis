@@ -282,16 +282,19 @@ Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `http
 | POST | `/auth/logout` | – | Xóa cookie (204) |
 | GET | `/auth/me` | đăng nhập | Người dùng hiện tại |
 | POST | `/auth/change-password` | đăng nhập | `{currentPassword, newPassword}` → bỏ mật khẩu tạm, thu hồi mọi phiên cũ, cấp cookie mới |
-| GET | `/students/me` | STUDENT | Hồ sơ của mình: MSSV, họ tên, email, công ty, đợt thực tập, giảng viên hướng dẫn |
+| GET | `/students/me` | STUDENT | Hồ sơ của mình: MSSV, họ tên, email, công ty, đợt thực tập, giảng viên hướng dẫn, `reports` (trạng thái báo cáo M02 / M03) |
 | POST | `/students` | STAFF | Nhập danh sách sinh viên → tài khoản + mật khẩu tạm (≤ 500 / lần) |
 | POST | `/students/:id/reset-password` | STAFF | Mật khẩu tạm mới, thu hồi mọi phiên của sinh viên |
 | POST | `/submissions` | `UPLOAD_ROLES` | Upload multipart: `file` (PDF), `formType` (M02/M03), `studentId` (khi khoa upload hộ) → vào hàng đợi quét |
 | GET | `/submissions` | đăng nhập | Danh sách bản nộp được xem |
 | GET | `/submissions/:id` | đăng nhập | Chi tiết + câu trả lời + `result` |
+| PATCH | `/submissions/:id/review` | LECTURER | `{status: APPROVED \| REJECTED, note}` duyệt / yêu cầu nộp lại bản mới nhất (REJECTED bắt buộc `note`) |
 | GET | `/submissions/:id/files/pages/p1.jpg` | đăng nhập | Ảnh trang; `.../files/crops/company_seal.png`, `evaluator_signature.png` |
 | GET | `/submissions/queue` | đăng nhập | Trạng thái hàng đợi |
 
 Phạm vi xem: sinh viên – bài của mình; giảng viên – sinh viên mình hướng dẫn; khoa – tất cả.
+
+Trạng thái báo cáo (không lưu cột riêng, suy ra từ bản nộp mới nhất của mỗi biểu mẫu): chưa có bản nộp → `NOT_SUBMITTED` (Chưa nộp báo cáo); `reviewStatus` PENDING → `SUBMITTED` (Đã nộp báo cáo); APPROVED → `COMPLETED` (Hoàn thành báo cáo); REJECTED → `RESUBMIT_REQUIRED` (Yêu cầu nộp lại báo cáo). Sinh viên nộp bản mới thì trạng thái tự về `SUBMITTED`; biểu mẫu đã `COMPLETED` thì không nộp lại được (409).
 
 Thử bằng `curl`:
 

@@ -2,5 +2,6 @@
 export * from "./enum.constant";
 export * from "./password.constant";
 export * from "./rateLimit.constant";
+export * from "./report.constant";
 export * from "./session.constant";
 export * from "./student.constant";

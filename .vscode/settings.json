@@ -4,6 +4,8 @@
     "web-lecturer/src/styles/globals.css": "web-lecturer/**"
   },
   "tailwindCSS.lint.suggestCanonicalClasses": "ignore",
+  "tailwindCSS.colorDecorators": false,
+  "editor.defaultColorDecorators": "always",
   "files.associations": {
     "*.css": "tailwindcss"
   },

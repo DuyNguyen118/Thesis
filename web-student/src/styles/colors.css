@@ -7,14 +7,21 @@
 @utility bg-base    { background-color: #ffffff; }
 @utility bg-dark    { background-color: #000000; }
 @utility bg-primary { background-color: #2563eb; }
+@utility bg-dark-blue     { background-color: #2e3192; } /* xanh navy trong logo IU */
+@utility bg-light-blue { background-color: #1b9ad2; } /* xanh trời trong logo IU */
 
 /* Chữ */
+@utility text-white-default     { color: #ffffff; }
 @utility text-default     { color: #000000; }
 @utility text-description { color: #6b7280; }
 @utility text-tertiary    { color: #9ca3af; }
 @utility text-primary     { color: #2563eb; }
+@utility text-dark-blue       { color: #2e3192; }
 @utility text-error       { color: #dc2626; }
 
 /* Viền */
 @utility border-tertiary { border-color: #9ca3af; }
 @utility border-primary  { border-color: #2563eb; }
+@utility border-dark-blue    { border-color: #2e3192; }
+@utility border-light    { border-color: #d5d8e6; }
+@utility border-base { border-color: #ffffff; }

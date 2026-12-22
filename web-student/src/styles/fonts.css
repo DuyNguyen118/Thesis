@@ -12,6 +12,14 @@
   --font-sans: "Inter Tight Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
 
+  /* Heading: tiêu đề */
+  --text-heading-lg: 1.75rem;       /* 28px */
+  --text-heading-lg--line-height: 2.25rem;
+  --text-heading-md: 1.5rem;        /* 24px */
+  --text-heading-md--line-height: 2rem;
+  --text-heading-sm: 1.25rem;       /* 20px */
+  --text-heading-sm--line-height: 1.75rem;  
+
   /* Body: nội dung đoạn văn */
   --text-body-lg: 1rem;             /* 16px */
   --text-body-lg--line-height: 1.5rem;

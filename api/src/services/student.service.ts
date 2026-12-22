@@ -32,6 +32,22 @@ function toCredentials(
   return { ...student, email: user.email, userId: user.id, password };
 }
 
+/** Hồ sơ của sinh viên đang đăng nhập, kèm tên giảng viên hướng dẫn (null nếu chưa phân công). */
+export async function getStudentProfile(userId: string) {
+  const student = await prisma.student.findUnique({
+    where: { userId },
+    select: {
+      ...STUDENT_BRIEF_SELECT,
+      email: true,
+      company: true,
+      term: true,
+      supervisor: { select: { fullName: true } },
+    },
+  });
+  if (!student) throw notFound("Tài khoản chưa gắn với hồ sơ sinh viên");
+  return student;
+}
+
 /** Chặn trước khi ghi: trùng trong danh sách (400), đã có trong DB (409), supervisorId không phải giảng viên (400). */
 async function assertCanCreate(inputs: StudentInput[]) {
   const codes = inputs.map((s) => s.studentCode);

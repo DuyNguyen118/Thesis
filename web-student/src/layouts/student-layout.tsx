@@ -12,7 +12,7 @@ const menu = [
 export function StudentLayout() {
     return (
         <Block flex className="md:flex-row">
-            <nav className="flex shrink-0 gap-1 overflow-x-auto p-3 bg-base border-b border-light md:w-56 md:flex-col md:border-b-0 md:border-r">
+            <nav className="flex shrink-0 gap-1 overflow-x-auto p-3 bg-base border-b border-tertiary md:w-56 md:flex-col md:border-b-0 md:border-r">
                 {menu.map(({ to, label, icon: Icon }) => (
                     <NavLink
                         key={to}

@@ -14,11 +14,12 @@ export function App() {
       <Route path="/" element={<LoginPage />} />
       {/* Các màn cần đăng nhập đặt trong khối này */}
       <Route element={<RequireStudent />}>
+        {/* Màn riêng, không có menu: tài khoản còn mật khẩu tạm chỉ vào được màn này */}
+        <Route path="/change-password" element={<ChangePasswordPage />} />
         <Route element={<StudentLayout />}>
           <Route path="/home" element={<Home />} />
           <Route path="/submit" element={<SubmitPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/change-password" element={<ChangePasswordPage />} />
         </Route>
       </Route>
     </Routes>

@@ -398,7 +398,7 @@ const paths = {
       description:
         `Vai trò được upload: \`UPLOAD_ROLES\` (hiện tại: ${config.uploadRoles.join(", ")}). ` +
         `Sinh viên chỉ nộp cho hồ sơ của mình. PDF ≤ ${config.maxUploadMb} MB, nội dung phải bắt đầu bằng %PDF. ` +
-        "Biểu mẫu đã được giảng viên duyệt (bản mới nhất APPROVED) thì không nộp lại được (409).",
+        "Bản mới nhất của biểu mẫu đã được duyệt (APPROVED) hoặc chưa quét xong (QUEUED / SCANNING) thì không nộp được (409).",
       requestBody: {
         required: true,
         content: {
@@ -420,7 +420,7 @@ const paths = {
         400: error("Thiếu file / không phải PDF / formType sai"),
         401: unauthorized,
         403: error("Còn mật khẩu tạm / vai trò không được upload / không có quyền với sinh viên này"),
-        409: error("Biểu mẫu này đã được giảng viên duyệt"),
+        409: error("Biểu mẫu này đã được giảng viên duyệt / bản nộp trước chưa quét xong"),
         413: error(`File quá ${config.maxUploadMb} MB`),
       },
     },

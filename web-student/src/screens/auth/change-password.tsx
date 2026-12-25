@@ -2,12 +2,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import logo from "@/assets/IU.png";
 import { Block, Button, Input } from "@/components/ui";
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH } from "@/constants";
 import { useStudentSession } from "@/routes/require-student";
 import { changePassword } from "@/services/auth.service";
-
-// Khớp với kiểm tra của API (api/src/constants/password.constant.ts)
-const PASSWORD_MIN_LENGTH = 8
-const PASSWORD_MAX_BYTES = 72 // bcrypt chỉ dùng 72 byte đầu
 
 /** Lỗi nhập liệu đầu tiên tìm thấy; chuỗi rỗng là hợp lệ. */
 function validate(currentPassword: string, newPassword: string, confirmPassword: string): string {

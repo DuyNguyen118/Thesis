@@ -26,15 +26,18 @@ function toPublic<T extends { pdfPath: string; outDir: string }>(sub: T): Omit<T
   return rest;
 }
 
-/** Giảng viên đã duyệt bản mới nhất của biểu mẫu này (báo cáo hoàn thành) thì không nhận bản nộp mới. */
-async function assertNotApproved(studentId: string, formType: FormType) {
+/** Không nhận bản nộp mới khi bản mới nhất của biểu mẫu này đã được duyệt (báo cáo hoàn thành) hoặc chưa quét xong. */
+async function assertCanSubmit(studentId: string, formType: FormType) {
   const latest = await prisma.submission.findFirst({
     where: { studentId, formType },
     orderBy: { createdAt: "desc" },
-    select: { reviewStatus: true },
+    select: { reviewStatus: true, scanStatus: true },
   });
   if (latest?.reviewStatus === ReviewStatus.APPROVED) {
     throw conflict(`Báo cáo ${formType} đã được giảng viên duyệt, không thể nộp lại`);
+  }
+  if (latest?.scanStatus === ScanStatus.QUEUED || latest?.scanStatus === ScanStatus.SCANNING) {
+    throw conflict(`Bản nộp ${formType} trước đang được quét, vui lòng chờ quét xong rồi nộp lại`);
   }
 }
 
@@ -50,7 +53,7 @@ export async function createSubmission(user: SessionUser, input: NewSubmission) 
         : null;
   if (!student) throw badRequest("Không tìm thấy hồ sơ sinh viên (khoa upload hộ cần studentId)");
   if (!canSeeStudent(user, student)) throw forbidden("Không có quyền với sinh viên này");
-  await assertNotApproved(student.id, input.formType);
+  await assertCanSubmit(student.id, input.formType);
 
   // id do Postgres sinh nên phải tạo dòng trước rồi mới biết thư mục lưu file
   const sub = await prisma.submission.create({

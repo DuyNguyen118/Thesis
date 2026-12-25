@@ -294,7 +294,7 @@ Tất cả dưới `http://localhost:4000/api`. Đăng nhập trả cookie `http
 
 Phạm vi xem: sinh viên – bài của mình; giảng viên – sinh viên mình hướng dẫn; khoa – tất cả.
 
-Trạng thái báo cáo (không lưu cột riêng, suy ra từ bản nộp mới nhất của mỗi biểu mẫu): chưa có bản nộp → `NOT_SUBMITTED` (Chưa nộp báo cáo); `reviewStatus` PENDING → `SUBMITTED` (Đã nộp báo cáo); APPROVED → `COMPLETED` (Hoàn thành báo cáo); REJECTED → `RESUBMIT_REQUIRED` (Yêu cầu nộp lại báo cáo). Sinh viên nộp bản mới thì trạng thái tự về `SUBMITTED`; biểu mẫu đã `COMPLETED` thì không nộp lại được (409).
+Trạng thái báo cáo (không lưu cột riêng, suy ra từ bản nộp mới nhất của mỗi biểu mẫu): chưa có bản nộp → `NOT_SUBMITTED` (Chưa nộp báo cáo); `reviewStatus` PENDING → `SUBMITTED` (Đã nộp báo cáo); APPROVED → `COMPLETED` (Hoàn thành báo cáo); REJECTED → `RESUBMIT_REQUIRED` (Yêu cầu nộp lại báo cáo). Sinh viên nộp bản mới thì trạng thái tự về `SUBMITTED`; biểu mẫu đã `COMPLETED` hoặc bản nộp trước chưa quét xong thì không nộp được (409).
 
 Thử bằng `curl`:
 

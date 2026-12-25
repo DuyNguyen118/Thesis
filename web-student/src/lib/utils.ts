@@ -9,3 +9,19 @@ export const cn = createCn({
     },
   },
 })
+
+/** Thời điểm dạng "14:32 22/12/2026". */
+export function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  })
+}
+
+/** Dung lượng file dạng "2.4 MB". */
+export function formatFileSize(bytes: number) {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}

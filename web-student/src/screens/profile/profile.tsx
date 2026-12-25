@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Block, Button, ReportStatusBadge } from "@/components/ui";
+import { Block, Button } from "@/components/ui";
 import { logout } from "@/services/auth.service";
 import { getMyProfile } from "@/services/student.service";
-import type { FormType, StudentProfile } from "@/types/student.type";
-
-const FORMS: FormType[] = ["M02", "M03"]
+import type { StudentProfile } from "@/types/student.type";
 
 export default function ProfilePage() {
     const navigate = useNavigate()
@@ -33,13 +31,6 @@ export default function ProfilePage() {
         )
     }
 
-    const details = [
-        { label: "Email", value: student.email },
-        { label: "Công ty", value: student.company },
-        { label: "Đợt thực tập", value: student.term },
-        { label: "Giảng viên hướng dẫn", value: student.supervisor?.fullName },
-    ]
-
     return (
         <Block className="p-4">
             <Block className="w-full bg-base border border-tertiary rounded-xl">
@@ -48,34 +39,11 @@ export default function ProfilePage() {
                     <p className="text-description font-[500] text-body-lg">{student.studentCode}</p>
                 </Block>
 
-                <Block className="gap-4 p-6">
-                    <h2 className="text-default font-[600] text-body-lg">Thông tin thực tập</h2>
-                    {details.map(({ label, value }) => (
-                        <Block row key={label} className="gap-4">
-                            <p className="w-40 shrink-0 text-description text-body-md">{label}</p>
-                            <p className={`min-w-0 break-words text-body-md ${value ? "text-default font-[500]" : "text-description"}`}>
-                                {value || "Chưa có"}
-                            </p>
-                        </Block>
-                    ))}
-                </Block>
-
-                <Block className="gap-4 px-6 pb-6">
-                    <h2 className="text-default font-[600] text-body-lg">Trạng thái báo cáo</h2>
-                    {FORMS.map((form) => {
-                        const report = student.reports[form]
-                        return (
-                            <Block row key={form} className="gap-4">
-                                <p className="w-40 shrink-0 text-description text-body-md">Báo cáo {form}</p>
-                                <Block className="min-w-0 gap-1">
-                                    <ReportStatusBadge status={report.status} />
-                                    {report.status === "RESUBMIT_REQUIRED" && report.note && (
-                                        <p className="break-words text-description text-body-md">Lý do: {report.note}</p>
-                                    )}
-                                </Block>
-                            </Block>
-                        )
-                    })}
+                <Block row className="gap-4 p-6">
+                    <p className="w-40 shrink-0 text-description text-body-md">Email</p>
+                    <p className={`min-w-0 break-words text-body-md ${student.email ? "text-default font-[500]" : "text-description"}`}>
+                        {student.email || "Chưa có"}
+                    </p>
                 </Block>
 
                 <Block className="gap-2 px-6 pb-6">

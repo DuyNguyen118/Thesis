@@ -28,6 +28,11 @@ export function apiGet<T>(path: string) {
   return request<T>(path, { method: "GET" })
 }
 
+/** Gửi multipart (upload file): không tự đặt Content-Type, trình duyệt tự thêm kèm boundary. */
+export function apiPostForm<T>(path: string, form: FormData) {
+  return request<T>(path, { method: "POST", body: form })
+}
+
 export function apiPost<T>(path: string, body: object) {
   return request<T>(path, {
     method: "POST",

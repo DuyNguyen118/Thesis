@@ -8,7 +8,7 @@
 @utility bg-dark    { background-color: #000000; }
 @utility bg-primary { background-color: #2563eb; }
 @utility bg-dark-blue     { background-color: #2e3192; } 
-@utility bg-light-blue { background-color: #1b9ad2; } 
+@utility bg-light-blue { background-color: #cfe2fc; }
 @utility bg-grey    { background-color: #e5e7eb; }
 @utility bg-success { background-color: #dcfce7; } 
 @utility bg-error   { background-color: #fee2e2; } 

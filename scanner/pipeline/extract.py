@@ -21,6 +21,7 @@ import cv2
 
 from .answer_mapping import detect_form, load_forms, map_document
 from .checkbox_reader import TM_FRAME, TM_LOW, learn_box_templates, read_checkboxes
+from .label_rescue import add_missing_boxes
 from .page_image import binarize, deskew, page_quality, render_pages
 from .page_text import ocr
 from .seal_signature import extract_crops
@@ -52,8 +53,9 @@ def scan_page(img, tpls, n_score=N_SCORE, bw=None, text=None, words=None, marker
             "needs_review": quality["soft"] or any(b.get("unsure") for b in boxes)}
 
 
-def scan_document(images, n_score=N_SCORE, use_cnn=True):
-    """Xoay thẳng -> OCR -> học mẫu ô từ mọi trang -> quét từng trang.
+def scan_document(images, n_score=N_SCORE, use_cnn=True, expected=None):
+    """Xoay thẳng -> OCR -> học mẫu ô từ mọi trang -> quét từng trang -> tìm ô còn sót theo nhãn in của biểu mẫu
+    (`expected` là loại biểu mẫu dùng khi không nhận ra tiêu đề; không biết biểu mẫu thì bỏ qua bước này).
     Trả về (ảnh đã xoay thẳng, kết quả từng trang, góc đã chỉnh, mẫu ô)."""
     fixed = [deskew(im) for im in images]
     images, skews = [im for im, _ in fixed], [ang for _, ang in fixed]
@@ -63,6 +65,10 @@ def scan_document(images, n_score=N_SCORE, use_cnn=True):
     marker = load_marker() if use_cnn else None
     pages = [scan_page(im, tpls, n_score, bw=bw, text=text, words=words, marker=marker)
              for im, bw, (text, words) in zip(images, bws, texts)]
+    forms = load_forms()
+    form_id = detect_form([p["text"] for p in pages], forms)[0] or expected
+    if form_id in forms:
+        add_missing_boxes(images, bws, pages, forms[form_id], marker)
     return images, pages, skews, tpls
 
 
@@ -92,7 +98,7 @@ def run(pdf, out_dir, expected=None, use_cnn=True, scale=0.5):
     images = list(render_pages(str(pdf)))
     if not images:
         raise ValueError("PDF has no pages")
-    images, pages, skews, _ = scan_document(images, use_cnn=use_cnn)
+    images, pages, skews, _ = scan_document(images, use_cnn=use_cnn, expected=expected)
     detected, _ = detect_form([p["text"] for p in pages], forms)
     form_id = detected or expected
     out_dir.mkdir(parents=True, exist_ok=True)

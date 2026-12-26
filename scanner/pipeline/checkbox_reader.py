@@ -4,14 +4,12 @@ Các bước (read_checkboxes gọi theo thứ tự):
   1. find_clean_boxes        ô SẠCH nhận bằng contour (rỗng ruột, >= 3 cạnh) -> để học mẫu
   2. learn_box_templates     hình ô trống học từ ô sạch của cả tài liệu, mỗi nhóm cỡ / độ dày viền một mẫu
   3. find_boxes_by_template  khớp mẫu chỉ trên viền ô (ruột bị dấu che), bỏ chữ cái / tiêu đề / điểm lạc cột
-  4. cứu ô bị sót:  _rescue_in_columns (dọc cột đã biết, khớp thấp nhưng có dấu rõ),
+  4. cứu ô bị sót:  _rescue_in_columns (dọc cột đã biết, chấp nhận khớp thấp),
                     _rescue_ocr_glyphs (OCR đọc ô thành "()", "LJ"...),
                     _find_glyph_columns (trang gần như không tìm được ô)
-  5. đọc dấu: mực trong ruột ô (fill) + vành quanh ô (halo) so với mức "ô trống" cùng kiểu ô; CNN cứu thêm.
+  5. đọc dấu: mực trong ruột ô (fill) + vành quanh ô (halo) so với mức "ô trống" của trang; CNN cứu thêm.
 Trang không học được mẫu (ít ô) thì dùng thẳng kết quả bước 1.
 """
-import re
-
 import cv2
 import numpy as np
 
@@ -25,15 +23,13 @@ BOX_RATIO = (0.50, 1.30)            # w / h: ô Unicode của Word in ra là ch�
 # ---- bước 2-3: khớp mẫu
 TM_MARGIN = 4        # viền thêm quanh ô khi cắt mẫu
 TM_LOW = 0.55        # ngưỡng khớp cho trang mờ / nhạt (page_quality soft)
-TM_FRAME = 0.60      # ngưỡng trang rõ; khớp dưới mức này (ô in mảnh / nhạt, Data9.1 tr.7) phải còn >= 3 cạnh thẳng
+TM_FRAME = 0.60      # ngưỡng khớp cho trang rõ
 TM_SURE = 0.80       # khớp từ mức này không cần có ô khác cùng cột
 COL_TOL = 25         # px: các ô cùng cột lệch x không quá bấy nhiêu (nghiêng còn sót)
 IN_WORD_SHIFT = 0.6  # ô lệch vào trong từ OCR >= 0.6 * rộng ô mới bị coi là chữ cái (0.3 -> sót ô có tick tràn)
-NEIGHBOR_GAP = 3.0   # 2 ô cùng dòng cách nhau < 3 * rộng ô -> ô bên phải là chữ cái đầu nhãn (ô bảng cách ~270 px)
 WORD_MAX_H = 1.5     # "từ" OCR cao hơn 1.5 * trung vị chiều cao từ là cụm dấu vẽ tay (66-82 px so với chữ ~40 px)
 # ---- bước 4: cứu ô
 TM_RESCUE = 0.40     # khớp thấp cho ô nằm đúng cột đã biết nhưng bị dấu to / tràn đè viền (đo được 0.44-0.65)
-RESCUE_FILL = 0.12   # ô cứu thêm phải có dấu rõ (ruột nhiều mực hoặc halo cao); ô trống thật luôn qua ngưỡng 0.60
 GLYPH_MAX = 55       # px: "ký tự" OCR lớn hơn thế thì không phải ô
 # OCR hay đọc ô vuông mờ thành các ký tự này (Data2.1 tr.3: ô khớp 0.57 đọc thành "()";
 # Data5.1: ô in kiểu mảnh khớp 0.05-0.53, đọc thành "LJ", "(1", "OQ").
@@ -46,8 +42,7 @@ MARK_FILL = 0.12       # ruột ô nhiều mực hơn ô trống bấy nhiêu ->
 MARK_HALO = 0.035      # hoặc vành quanh ô nhiều mực hơn bấy nhiêu ...
 MARK_HALO_FILL = 0.05  # ... kèm ruột hơn bấy nhiêu (khoanh tròn sát ô)
 HALO_ONLY = 0.06       # vành nhiều mực dù ruột trống -> khoanh tròn to bao ngoài ô (Data1.1: ô trống halo <= 0.005)
-# ---- vùng lề trang (tiêu đề đầu trang, chân trang CamScanner) không có ô
-PAGE_X = (0.06, 0.88)
+# ---- ô cứu thêm (bước 4) không nằm ở tiêu đề đầu trang / chân trang CamScanner
 PAGE_Y = (0.04, 0.93)
 
 
@@ -72,21 +67,6 @@ def halo_fill(bw, b):
     return float((roi[ring] > 0).mean())
 
 
-def sides_present(bw, x, y, w, h, need=3, frac=0.8, band=3):
-    """Khung ô còn nguyên: ít nhất `need` trong 4 cạnh có mực chạy gần hết chiều dài (chữ cái không có)."""
-    H, W = bw.shape
-    x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + h)
-    if x1 - x0 < w * 0.8 or y1 - y0 < h * 0.8:
-        return False
-    strips = [(bw[y0:y0 + band * 2, x0:x1], 0), (bw[y1 - band * 2:y1, x0:x1], 0),
-              (bw[y0:y1, x0:x0 + band * 2], 1), (bw[y0:y1, x1 - band * 2:x1], 1)]
-    return sum(float((s.max(axis=axis) > 0).mean()) >= frac for s, axis in strips) >= need
-
-
-def _in_margin(x, y, H, W):
-    return x < PAGE_X[0] * W or x > PAGE_X[1] * W or y < PAGE_Y[0] * H or y > PAGE_Y[1] * H
-
-
 def _same_row(boxes, y):
     """Đã có ô ở cùng dòng y."""
     return any(abs(o["y"] - y) < 0.8 * o["h"] for o in boxes)
@@ -95,25 +75,11 @@ def _same_row(boxes, y):
 # ---------------------------------------------------------------- lọc "ô" thực ra là chữ
 
 def is_heading_box(words, b):
-    """Ô rơi vào dòng tiêu đề mục: có số mục '1.', '6.' đứng trước, hoặc nằm trong từ tiêu đề IN HOA."""
-    if not words:
-        return False
+    """Ô nằm trong một từ tiêu đề IN HOA."""
     bx, by, bw, bh = b["x"], b["y"], b["w"], b["h"]
     cy = by + bh / 2
-    for w in words:
-        if (abs(w["y"] + w["h"] / 2 - cy) < 0.6 * bh and re.match(r'^(?:[1-9]|1[0-3])\.$', w["text"].strip())
-                and w["x"] + w["w"] <= bx + 10 and bx - (w["x"] + w["w"]) < 600):
-            return True
     return any(w["text"].strip().isupper() and len(w["text"].strip()) >= 5 and w["x"] - 5 <= bx
                and bx + bw <= w["x"] + w["w"] + 5 and abs(w["y"] + w["h"] / 2 - cy) < 0.8 * bh for w in words)
-
-
-def _starts_word(words, x, y, w, h):
-    """Một từ OCR dài bắt đầu ngay trong ô -> ô là chữ cái đầu của từ đó ("I" của "INITIATIVE", Data1.1).
-    Chỉ dùng cho điểm khớp yếu: ô thật có tick hay bị OCR gộp vào từ đầu nhãn ("WVery") nhưng khớp >= TM_FRAME."""
-    cy = y + h / 2
-    return any(len(mw["text"].strip()) >= 3 and x - 3 <= mw["x"] <= x + 0.5 * w and mw["x"] + mw["w"] > x + 1.5 * w
-               and mw["y"] <= cy <= mw["y"] + mw["h"] for mw in words)
 
 
 def _inside_word(words, cx, cy, bw_):
@@ -214,7 +180,6 @@ def learn_box_templates(bws, words_list=None):
 def find_boxes_by_template(bw, tpls, words=None, low=TM_FRAME):
     """Tìm ô bằng khớp mẫu: vẫn nhận ra ô khi nét tick / gạch chéo đè lên viền.
     `low` là điểm khớp tối thiểu: TM_FRAME cho trang rõ, TM_LOW cho trang mờ."""
-    H, W = bw.shape
     bwf = bw.astype(np.float32)
     cand, res_maps = [], []
     for ti, t in enumerate(tpls):
@@ -229,12 +194,9 @@ def find_boxes_by_template(bw, tpls, words=None, low=TM_FRAME):
     for score, cx, cy, ti in cand:   # giữ điểm khớp tốt nhất trong mỗi vùng (non-maximum suppression)
         t = tpls[ti]
         bx, by = int(round(cx - t["w"] / 2)), int(round(cy - t["h"] / 2))
-        if _in_margin(bx, by, H, W) or _is_text(words, cx, cy, bx, by, t["w"], t["h"]):
+        if _is_text(words, cx, cy, bx, by, t["w"], t["h"]):
             continue
         if all((cx - kx) ** 2 + (cy - ky) ** 2 >= min(0.7 * t["w"], 0.7 * tpls[kt]["w"]) ** 2 for _, kx, ky, kt in kept):
-            if score < TM_FRAME and (not sides_present(bw, bx, by, t["w"], t["h"], need=3, frac=0.7)
-                                     or (words and _starts_word(words, bx, by, t["w"], t["h"]))):
-                continue
             kept.append((score, cx, cy, ti))
 
     def left(k):
@@ -248,28 +210,21 @@ def find_boxes_by_template(bw, tpls, words=None, low=TM_FRAME):
         x, y = int(round(cx - t["w"] / 2)), int(round(cy - t["h"] / 2))
         boxes.append({"x": x, "y": y, "w": t["w"], "h": t["h"], "tpl": ti,
                       "fill": ink_fill(bw, x, y, t["w"], t["h"]), "match": round(score, 2)})
-    # chữ cái đầu nhãn ("G" của "Generally") ngay sau ô nhỏ cũng giống ô -> cùng dòng, sát nhau thì giữ ô bên trái
-    boxes = [b for b in boxes if not any(
-        o is not b and abs(o["y"] - b["y"]) < 0.5 * b["h"] and 0 < b["x"] - o["x"] < NEIGHBOR_GAP * max(o["w"], b["w"])
-        for o in boxes)]
     boxes += _rescue_in_columns(bw, tpls, res_maps, boxes, words)
     if len(boxes) < 3 and words:
         boxes += _find_glyph_columns(bw, tpls[0], boxes, words)
-    for b in boxes:   # số ô cùng cột (kể cả chính nó): ô lạc ngoài cột không được dùng luật halo-only
-        b["column"] = sum(abs(o["x"] - b["x"]) <= COL_TOL for o in boxes)
     return sorted(boxes, key=lambda b: (b["y"], b["x"]))
 
 
 # ---------------------------------------------------------------- bước 4: cứu ô bị sót
 
 def _rescue_in_columns(bw, tpls, res_maps, boxes, words):
-    """Cứu ô bị dấu to che viền: chỉ dò dọc theo các cột đã có >= 3 ô, chấp nhận khớp >= TM_RESCUE nếu ô có mực
-    (đã đánh dấu), có chữ nhãn bên phải và không phải chữ cái / tiêu đề."""
+    """Cứu ô bị dấu to che viền hoặc in mờ: chỉ dò dọc theo các cột đã có >= 3 ô, chấp nhận khớp >= TM_RESCUE nếu
+    không phải chữ cái / tiêu đề."""
     if len(boxes) < 3:
         return []
     H = bw.shape[0]
     cols = _split_by_gap(sorted(boxes, key=lambda b: b["x"]))
-    base = float(np.median([b["fill"] for b in boxes]))
     found = []
     for col in cols:
         if len(col) < 3:   # cột 2 ô dễ là chữ cái đầu tiêu đề + 1 ô (Data1.1 "INITIATIVE")
@@ -291,13 +246,9 @@ def _rescue_in_columns(bw, tpls, res_maps, boxes, words):
                     continue
                 if _is_text(words, x + t["w"] / 2, y + t["h"] / 2, x, y, t["w"], t["h"]):
                     continue
-                b = {"x": x, "y": y, "w": t["w"], "h": t["h"], "tpl": ti, "fill": ink_fill(bw, x, y, t["w"], t["h"]),
-                     "match": round(float(best[py]), 2), "rescued": True}
-                if b["fill"] <= base + RESCUE_FILL and halo_fill(bw, b) <= HALO_ONLY:
-                    continue
-                if words is not None and not text_right_of(b, words):
-                    continue
-                found.append(b)
+                found.append({"x": x, "y": y, "w": t["w"], "h": t["h"], "tpl": ti,
+                              "fill": ink_fill(bw, x, y, t["w"], t["h"]),
+                              "match": round(float(best[py]), 2), "rescued": True})
         found += _rescue_ocr_glyphs(bw, col, boxes + found, words)
     return found
 
@@ -380,33 +331,34 @@ def read_checkboxes(bw, words, tpls, low=TM_FRAME, gray=None, marker=None):
         boxes = [{"x": x, "y": y, "w": w, "h": h, "fill": f, "tpl": 0} for (x, y, w, h, f) in find_clean_boxes(bw, words)]
         if words is not None:
             boxes = [b for b in boxes if text_right_of(b, words)]
-    if not boxes:
-        return boxes
+    if boxes:
+        decide_marks(bw, boxes, boxes, words, gray, marker if tpls else None)
+    return boxes
+
+
+def decide_marks(bw, boxes, page_boxes, words, gray=None, marker=None):
+    """Ghi marked / text / unsure vào từng ô trong `boxes`, so với mức "ô trống" của `page_boxes` (các ô cùng trang)."""
     for b in boxes:
         b["halo"] = halo_fill(bw, b)
-    allf = float(np.median([b["fill"] for b in boxes]))
-    allh = float(np.median([b["halo"] for b in boxes]))
-    for b in boxes:   # mức "ô trống" tính riêng cho từng kiểu ô (ô nhỏ / mảnh có mực khác ô to)
-        grp = [o for o in boxes if o["tpl"] == b["tpl"]]
-        # nhóm nhỏ (3-4 ô) mà đa số đã tick thì trung vị nhóm là mức "có dấu" -> chặn trên bằng trung vị cả trang
-        base = min(float(np.median([o["fill"] for o in grp])), allf) if len(grp) >= 3 else allf
-        hbase = min(float(np.median([o["halo"] for o in grp])), allh) if len(grp) >= 3 else allh
+    # mức "ô trống" của trang: đa số ô trên trang để trống nên trung vị là mức không có dấu
+    base = float(np.median([b["fill"] for b in page_boxes]))
+    hbase = float(np.median([b["halo"] for b in page_boxes]))
+    for b in boxes:
         b["marked"] = (b["fill"] > base + MARK_FILL
                        or (b["halo"] > hbase + MARK_HALO and b["fill"] > base + MARK_HALO_FILL)
-                       or (b["halo"] > hbase + HALO_ONLY and b.get("column", 3) >= 3))
+                       or b["halo"] > hbase + HALO_ONLY)
         b["text"] = text_right_of(b, words)
-    if tpls and marker is not None:
+    if marker is not None:
         cnn_rescue(gray, boxes, marker)
     for b in boxes:   # ô cần người kiểm tra lại
         cnn_p = b.get("cnn_p", -1.0)
         reasons = []
         if 0.20 <= cnn_p <= 0.85:
             reasons.append(f"CNN nghi ngờ ({cnn_p:.2f})")
-        if b.get("rescued") and (b["marked"] or b["fill"] > allf + 0.05):
-            reasons.append("ô cứu theo cột/ký tự")
+        if b.get("rescued") and (b["marked"] or b["fill"] > base + 0.05):
+            reasons.append("ô tìm theo nhãn" if b.get("by_label") else "ô cứu theo cột/ký tự")
         if b.get("match", 1.0) < 0.58 and b["marked"]:
             reasons.append("viền mờ")
         if reasons:
             b["unsure"] = True
             b["review_reason"] = ", ".join(reasons)
-    return boxes

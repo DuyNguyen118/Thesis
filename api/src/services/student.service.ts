@@ -61,9 +61,9 @@ export async function getStudentProfile(userId: string) {
     select: {
       ...STUDENT_BRIEF_SELECT,
       email: true,
-      company: true,
       term: true,
       supervisor: { select: { fullName: true } },
+      internship: { select: { companyName: true } },
       // bản mới nhất của mỗi biểu mẫu
       submissions: {
         distinct: ["formType"],
@@ -74,11 +74,11 @@ export async function getStudentProfile(userId: string) {
   });
   if (!student) throw notFound("Tài khoản chưa gắn với hồ sơ sinh viên");
 
-  const { submissions, ...profile } = student;
+  const { submissions, internship, ...profile } = student;
   const reports = Object.fromEntries(
     Object.values(FormType).map((form) => [form, toReportInfo(submissions.find((s) => s.formType === form))]),
   ) as Record<FormType, ReportInfo>;
-  return { ...profile, reports };
+  return { ...profile, company: internship?.companyName ?? null, reports };
 }
 
 /** Chặn trước khi ghi: trùng trong danh sách (400), đã có trong DB (409), supervisorId không phải giảng viên (400). */
@@ -134,7 +134,6 @@ export async function createStudents(inputs: StudentInput[]): Promise<StudentCre
                 fullName: s.fullName,
                 email: s.email,
                 term: s.term ?? null,
-                company: s.company ?? null,
                 supervisorId: s.supervisorId ?? null,
               },
             },

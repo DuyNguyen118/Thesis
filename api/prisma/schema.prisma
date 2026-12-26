@@ -41,8 +41,14 @@ model User {
   uploads     Submission[] @relation("UploadedBy")
   reviews     Submission[] @relation("ReviewedBy")
   corrections Correction[]
+  reviewedInternships Internship[] @relation("InternshipReviewedBy")
 
   @@map("users")
+}
+
+enum Gender {
+  MALE
+  FEMALE
 }
 
 // Sinh viên tồn tại độc lập với tài khoản đăng nhập: nếu khoa upload hộ thì sinh viên có thể không có tài khoản.
@@ -51,7 +57,8 @@ model Student {
   studentCode  String   @unique @map("student_code") // MSSV
   fullName     String   @map("full_name")
   email        String?
-  company      String?
+  gender       Gender?
+  phone        String?
   term         String? // học kỳ / đợt thực tập, ví dụ "2026-HK1"
   userId       String?  @unique @map("user_id") @db.Uuid
   supervisorId String?  @map("supervisor_id") @db.Uuid
@@ -59,10 +66,40 @@ model Student {
 
   user        User?        @relation("StudentAccount", fields: [userId], references: [id])
   supervisor  User?        @relation("Supervisor", fields: [supervisorId], references: [id])
+  internship  Internship?
   submissions Submission[]
 
   @@index([supervisorId])
   @@map("students")
+}
+
+// Thông tin thực tập sinh viên khai báo, giảng viên hướng dẫn xác nhận (APPROVED) rồi sinh viên mới được nộp M02 / M03.
+// Mỗi sinh viên tối đa một dòng; chưa có dòng = chưa khai báo. Tên công ty là chữ tự do, có thể viết khác nhau giữa các sinh viên.
+// mentor = người hướng dẫn ở công ty; giảng viên hướng dẫn của trường là students.supervisor_id.
+model Internship {
+  studentId      String   @id @map("student_id") @db.Uuid
+  companyName    String   @map("company_name")
+  companyAddress String   @map("company_address")
+  position       String // vị trí thực tập
+  startDate      DateTime @map("start_date") @db.Date
+  endDate        DateTime @map("end_date") @db.Date
+  mentorName     String   @map("mentor_name")
+  mentorPosition String   @map("mentor_position")
+  mentorPhone    String   @map("mentor_phone")
+  mentorEmail    String   @map("mentor_email")
+
+  reviewStatus ReviewStatus @default(PENDING) @map("review_status")
+  reviewedById String?      @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime?    @map("reviewed_at")
+  reviewNote   String?      @map("review_note")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviewedBy User?   @relation("InternshipReviewedBy", fields: [reviewedById], references: [id])
+
+  @@map("internships")
 }
 
 // ---------------------------------------------------------------- bản nộp + kết quả quét

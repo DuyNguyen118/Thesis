@@ -7,7 +7,6 @@ const studentInput = z.object({
   fullName: z.string().trim().min(1).max(200),
   email: z.email().toLowerCase().max(254), // email đăng nhập
   term: z.string().trim().max(32).optional(), // đợt thực tập, ví dụ "2026-HK1"
-  company: z.string().trim().max(200).optional(),
   supervisorId: z.uuid().optional(), // users.id của giảng viên hướng dẫn (role LECTURER)
 });
 

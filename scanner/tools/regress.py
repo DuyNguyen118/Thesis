@@ -1,7 +1,7 @@
 """Kiểm thử hồi quy: quét mọi file thật có đáp án + ma trận mô phỏng, so với regress_baseline.json.
 
 Trả mã lỗi 1 nếu bất kỳ lượt nào kém hơn baseline:
-  - file thật: tổng lỗi (sót ô + ô thừa + sót dấu + báo nhầm + hàng bảng sai) tăng, hoặc nhãn giảm > LABEL_DROP
+  - file thật: tổng lỗi (sót ô + ô thừa + sót dấu + báo nhầm + hàng bảng sai / thừa) tăng, hoặc nhãn giảm > LABEL_DROP
   - mô phỏng: số dấu bị sót tăng, hoặc số báo nhầm tăng
 Không ghi gì vào output/.
 
@@ -67,7 +67,7 @@ def run(job):
         _, pages, _, _ = scan_document(list(render_pages(str(job["pdf"]))))
         scan = json.loads(json.dumps(to_json(pages), default=str))   # đúng dạng *_scan.json mà evaluate đọc
         r = evaluate(scan, json.loads(job["truth"].read_text(encoding="utf-8")))
-        r["err"] = r["missed"] + r["extra"] + r["fn"] + r["fp"] + (r["rows"] - r["rows_ok"])
+        r["err"] = r["missed"] + r["extra"] + r["fn"] + r["fp"] + (r["rows"] - r["rows_ok"]) + r["rows_extra"]
         return r
     except Exception as e:
         return {"crash": f"{e.__class__.__name__}: {e}"}

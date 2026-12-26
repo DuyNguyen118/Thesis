@@ -7,7 +7,6 @@ from .page_text import text_in
 
 CELL_DELTA = 0.03    # ô có dấu nếu mực vùng giữa ô cao hơn trung vị cùng hàng bấy nhiêu
 CELL_FAINT = 0.012   # không ô nào qua CELL_DELTA: lấy ô đậm nhất nếu cao hơn trung vị bấy nhiêu (tick mảnh, Data9.1 +0.014)
-CELL_LEAD = 0.5      # ... và vượt ô đậm thứ hai >= 50% khoảng cách tới trung vị (bóng mờ ở ô bên cạnh, Data6.1 +0.011)
 CELL_CLEAN = 0.002   # hàng sạch (PDF điện tử, ô khác ~0 mực) thì chỉ cần cao hơn CELL_CLEAN_MIN (Data2.2 +0.008)
 CELL_CLEAN_MIN = 0.005
 SCALE_WORDS = ["poor", "fair", "satisfactory", "good", "excellent"]   # tiêu đề cột dạng chữ (M02)
@@ -75,8 +74,7 @@ def marked_columns(inks):
     marked = [i for i, v in enumerate(inks) if v - base > CELL_DELTA]
     if not marked and len(inks) >= 2:
         second, top = sorted(inks)[-2:]
-        faint = top - base > CELL_FAINT or (second - base <= CELL_CLEAN and top - base > CELL_CLEAN_MIN)
-        if faint and top - second >= CELL_LEAD * (top - base):
+        if top - base > CELL_FAINT or (second - base <= CELL_CLEAN and top - base > CELL_CLEAN_MIN):
             marked = [inks.index(top)]
     return marked
 
@@ -90,18 +88,18 @@ def read_tables(bw, words, n_score):
         if ncol <= n_score or len(rows) < 2:
             continue
         first = ncol - n_score
+        row_inks = [[center_ink(bw, cols[c], rows[r], cols[c + 1], rows[r + 1]) for c in range(first, ncol)]
+                    for r in range(len(rows) - 1)]
         raw_header = [text_in(words, cols[c], rows[0], cols[c + 1], rows[1]) for c in range(first, ncol)]
-        is_num = sum(h.strip() in (str(i + 1), f"({i + 1})") for i, h in enumerate(raw_header)) >= 2
         is_word = any(w in " ".join(raw_header).lower() for w in SCALE_WORDS)
-        if (is_num or is_word) and len(rows) >= 3:
-            # thang số 1..n: chuẩn hóa luôn, sửa ô OCR đọc sai ("e)" thay vì "3")
-            header = [str(i + 1) for i in range(len(raw_header))] if is_num else raw_header
-            start_r = 1
-        else:
-            header, start_r = [str(i + 1) for i in range(n_score)], 0
+        # hàng tiêu đề in chữ / số ở mọi cột điểm, hàng trả lời chỉ có mực ở cột được chọn. Xét mực thay vì đọc số
+        # 1..n vì OCR hay đọc hỏng số khi mực thấm từ mặt sau. Bảng nối sang trang sau không có hàng tiêu đề.
+        has_header = len(rows) >= 3 and (is_word or min(row_inks[0]) > CELL_DELTA)
+        header = raw_header if has_header and is_word else [str(i + 1) for i in range(n_score)]
+        start_r = 1 if has_header else 0
         data = []
         for r in range(start_r, len(rows) - 1):
-            inks = [center_ink(bw, cols[c], rows[r], cols[c + 1], rows[r + 1]) for c in range(first, ncol)]
+            inks = row_inks[r]
             data.append({"row": r + 1 - start_r,   # hàng dữ liệu đánh số từ 1 dù bảng có hay không có tiêu đề
                          # đọc từng cột nhãn riêng (cột STT "8." + cột nội dung 2 dòng) rồi ghép lại
                          "label": " ".join(s for s in (text_in(words, cols[c], rows[r], cols[c + 1], rows[r + 1])

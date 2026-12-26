@@ -2,12 +2,13 @@
 
 Hệ thống đọc tự động bản scan PDF của hai biểu mẫu thực tập và đưa kết quả lên web để giảng viên xem lại:
 
-- **M02 – Internship Evaluation** (4–6 trang): 12 câu chọn một (ô checkbox), bảng Attendance/Punctuality, OVERALL PERFORMANCE.
+- **M02 – Internship Evaluation** (4–10 trang): 12 câu chọn một (ô checkbox), bảng Attendance/Punctuality, OVERALL PERFORMANCE.
 - **M03 – Labour Market's Feedback** (2 trang): 12 hàng Likert thang 1–5.
 
 Máy tìm ô và bảng, nhận ô nào được đánh dấu, ghép vào đúng câu hỏi, gắn cờ những chỗ không chắc, và cắt ảnh con dấu công ty + chữ ký người đánh giá. Chữ viết tay (tên, điểm, nhận xét) **không** OCR.
 
-**Kết quả hiện tại** (28 tài liệu có đáp án, 2026-11-28): nhận đúng loại biểu mẫu 28/28; câu/hàng đúng **369/378 (97.6%)**; 9 câu sai **đều được gắn cờ** cần xem lại (0 câu sai lọt qua).
+**Kết quả hiện tại** (28 tài liệu có đáp án, 2026-12-26): nhận đúng loại biểu mẫu 28/28; câu/hàng đúng **375/378 (99.2%)**; 3 câu sai **đều được gắn cờ** cần xem lại (0 câu sai lọt qua). Đây là kết quả trên tập phát triển: ngưỡng và luật được chỉnh trên chính 28 tài liệu này.
+
 ---
 
 ## Mục lục
@@ -36,7 +37,7 @@ Bộ quét Python (3 tầng):
 
 1. **Định vị hình học** (OpenCV + Tesseract): render 300 DPI, chỉnh nghiêng, tự học mẫu ô từ chính tài liệu, tìm bảng bằng hình thái học, OCR nhãn.
 2. **Nhận dấu**: luật đo mực quyết định; CNN nhỏ (~80k tham số, CPU) chỉ *cứu* dấu luật bỏ sót.
-3. **Ghép câu hỏi** (`forms/*.json` + RapidFuzz): căn chỉnh giữ thứ tự giữa ô tìm được và lựa chọn chuẩn, gắn cờ câu có 0 / ≥ 2 dấu, trang mờ, thiếu ô…
+3. **Ghép câu hỏi** (`forms/*.json` + RapidFuzz): lựa chọn nào chưa có ô thì tìm lại ngay bên trái nhãn in của nó; căn chỉnh giữ thứ tự giữa ô tìm được và lựa chọn chuẩn, gắn cờ câu có 0 / ≥ 2 dấu, trang mờ, thiếu ô…
 
 Dữ liệu: mỗi bản nộp có **1 dòng câu trả lời**, mỗi câu một cột `q1, q2, …` đánh số liên tục theo thứ tự câu (hàng bảng tính là một câu): `m02_answers` (15 cột, nhãn chữ **đầy đủ** của lựa chọn: lấy theo thứ hạng máy chọn từ `labels` trong `forms/M02.json` (nguyên văn biểu mẫu), không lấy chữ OCR) và `m03_answers` (12 cột, điểm 1–5). Bảng ánh xạ câu → cột và tiêu đề câu nằm ở `api/src/services/answers.mapping.ts`. Giảng viên sửa thì lịch sử ghi vào `corrections`. Kết quả thô của máy (giá trị gốc, cờ, trang) giữ nguyên trong `submissions.result` (JSONB) để truy vết.
 
@@ -56,6 +57,7 @@ Thesis/
 │   │   ├── table_reader.py   #     tìm bảng điểm + cột có dấu
 │   │   ├── tick_cnn.py       #     CNN cứu dấu nhạt luật bỏ sót + cách cắt ảnh ô
 │   │   ├── answer_mapping.py #     nhận loại biểu mẫu + ghép ô/hàng vào câu hỏi + cờ
+│   │   ├── label_rescue.py   #     tìm lại ô bị sót nhờ nhãn in bên cạnh
 │   │   └── seal_signature.py #     cắt ảnh con dấu công ty, chữ ký người đánh giá
 │   └── tools/                #   ĐO / GÁN NHÃN / TRAIN cho đồ án (web không dùng)
 │       ├── debug_scan.py     #     quét 1 file, in kết quả thô + ảnh output/*_scan.png
@@ -218,7 +220,7 @@ Không chạy song song với Docker: API trùng cổng 4000, PostgreSQL trùng 
 | Quét cho web | `python -m scanner.pipeline.extract <pdf> --out storage/test/X --form M02` | `result.json`, `pages/p<n>.jpg`, `crops/*.png`; mã thoát 0 / 2 lỗi đầu vào / 3 không nhận ra biểu mẫu |
 | Quét lại toàn bộ (có tiến độ) | `ls data/samples/*.pdf \| xargs -P 2 -I{} sh -c 'python -m scanner.tools.debug_scan "{}" > /dev/null && echo "xong {}"'` | Chạy sau mỗi thay đổi nhận diện |
 
-Ảnh `*_scan.png`: ô xanh = trống, ô đỏ = có dấu, viền cam `?` = sát ngưỡng, băng cam "NEEDS REVIEW" = trang mờ/nhạt.
+Ảnh `*_scan.png`: ô xanh = trống, ô đỏ = có dấu, viền cam `?` = cần xem lại (sát ngưỡng, hoặc ô tìm lại được mà có dấu), băng cam "NEEDS REVIEW" = trang mờ/nhạt.
 
 ### 4.2. Mô phỏng (kiểm tra độ bền)
 
@@ -236,8 +238,8 @@ Tùy chọn thêm: `--styles cross,tick,circle,fill,dash`, `--light 0.3` (mực 
 
 | Mục đích | Lệnh | Ghi chú |
 | :--- | :--- | :--- |
-| **Kiểm thử hồi quy** | `python -m scanner.tools.regress` | 46 lượt (28 tài liệu thật + 18 mô phỏng), ~6 phút; báo "KÉM HƠN" nếu tụt so với `scanner/tools/regress_baseline.json`. **Bắt buộc** trước/sau khi sửa nhận diện |
-| Nâng mốc | `python -m scanner.tools.regress --update-baseline` | Chỉ khi mọi lượt `ok` và đã kiểm tra bằng ảnh |
+| **Kiểm thử hồi quy** | `python -m scanner.tools.regress -j 2` | 46 lượt (28 tài liệu thật + 18 mô phỏng), ~5 phút; máy 8 GB RAM nên giữ `-j 2`; báo "KÉM HƠN" nếu tụt so với `scanner/tools/regress_baseline.json`. **Bắt buộc** trước/sau khi sửa nhận diện |
+| Nâng mốc | `python -m scanner.tools.regress --update-baseline -j 2` | Chỉ khi mọi lượt `ok` và đã kiểm tra bằng ảnh |
 | Chấm ô/dấu | `python -m scanner.tools.evaluate_boxes` | So `output/*_scan.json` với `data/truth/` |
 | Chấm câu trả lời | `python -m scanner.tools.evaluate_answers -v` | Quan trọng nhất: dòng **SAI KHÔNG CỜ** phải là 0 |
 | Soát file đáp án | `python -m scanner.tools.evaluate_answers --audit` | Mỗi câu đúng 1 dấu, đủ ô, nhãn không rác |
@@ -326,6 +328,6 @@ curl -b /tmp/ck.txt http://localhost:4000/api/submissions/<id>   # id (UUID) l�
 
 ## 7. Tài liệu liên quan
 
-- `docs/REPORT.md` – báo cáo tiến độ: phương pháp, số liệu theo từng ngày, bảng thông số, đính chính (chỉ có ở máy, không commit).
+- `docs/REPORT.md` – báo cáo tiến độ: kết quả bản đầu và bản mới nhất, phương pháp, hạn chế, bảng thông số (chỉ có ở máy, không commit).
 - `docs/task.md` – lộ trình và danh sách việc theo giai đoạn (chỉ có ở máy, không commit).
 - `docs/AGENT.md` – quy chuẩn kỹ thuật bắt buộc khi sửa code nhận diện (chỉ có ở máy, không commit).

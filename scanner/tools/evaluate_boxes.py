@@ -6,7 +6,7 @@ Bảng ghép theo bbox (IoU >= 0.5), hàng ghép theo số thứ tự hàng.
 In ra:
   - ô: tìm được / sót / thừa
   - dấu ở ô: đúng (tp) / sót (fn: ô có dấu mà máy báo trống hoặc không tìm ra ô) / báo nhầm (fp)
-  - hàng bảng: số hàng đánh dấu đúng cột / tổng
+  - hàng bảng: số hàng đánh dấu đúng cột / tổng, số hàng thừa (vd. hàng tiêu đề bị đọc thành hàng trả lời)
   - nhãn: độ giống trung bình (RapidFuzz) giữa nhãn OCR và nhãn đáp án
 
 Chạy (từ thư mục gốc repo):
@@ -56,7 +56,7 @@ def match_boxes(pred, truth):
 def evaluate(scan, truth):
     """So một tài liệu. `scan` là nội dung *_scan.json, `truth` là nội dung data/truth/*.json."""
     r = {"boxes": 0, "found": 0, "missed": 0, "extra": 0, "tp": 0, "fn": 0, "fp": 0,
-         "rows": 0, "rows_ok": 0, "tables_missed": 0, "label_scores": [], "errors": []}
+         "rows": 0, "rows_ok": 0, "rows_extra": 0, "tables_missed": 0, "label_scores": [], "errors": []}
     tpages = {p["page"]: p for p in truth["pages"]}
     if len(scan) != len(tpages):
         r["errors"].append(f"số trang khác: máy {len(scan)}, đáp án {len(tpages)}")
@@ -113,6 +113,10 @@ def evaluate(scan, truth):
                 else:
                     r["errors"].append(f"trang {pno} BẢNG {tt['index']} hàng {tr['row']}: "
                                        f"máy {got}, đúng {tr['marked_cols']} {tr['label'][:30]!r}")
+            for n in sorted(prow.keys() - {tr["row"] for tr in tt["rows"]}):
+                r["rows_extra"] += 1
+                r["errors"].append(f"trang {pno} BẢNG {tt['index']} HÀNG THỪA {n}: "
+                                   f"máy {prow[n]['marked_cols']} {prow[n]['label'][:30]!r}")
     sc = r.pop("label_scores")
     r["label"] = round(sum(sc) / len(sc), 1) if sc else None
     return r
@@ -122,7 +126,7 @@ def summary(name, r):
     lab = f", nhãn {r['label']}" if r["label"] is not None else ""
     return (f"{name}: ô {r['found']}/{r['boxes']} (sót {r['missed']}, thừa {r['extra']}) | "
             f"dấu đúng {r['tp']}, sót {r['fn']}, báo nhầm {r['fp']} | "
-            f"hàng bảng {r['rows_ok']}/{r['rows']}{lab}")
+            f"hàng bảng {r['rows_ok']}/{r['rows']} (thừa {r['rows_extra']}){lab}")
 
 
 def main():

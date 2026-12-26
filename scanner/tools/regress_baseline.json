@@ -24,15 +24,15 @@
     "fp": 0
   },
   "sim M02 --seed 11 --overshoot 0.4 --rotate 2.0 --mixed": {
-    "ok": 15,
+    "ok": 16,
     "total": 16,
-    "missed": 1,
+    "missed": 0,
     "fp": 0
   },
   "sim M02 --seed 21 --overshoot 0.5 --rotate -1.8": {
-    "ok": 14,
+    "ok": 15,
     "total": 15,
-    "missed": 1,
+    "missed": 0,
     "fp": 0
   },
   "sim M02 --seed 33 --mixed --rotate 0.8": {
@@ -188,11 +188,11 @@
     "rows": 12
   },
   "real Data10.1": {
-    "err": 6,
-    "label": 97.4,
-    "missed": 3,
-    "extra": 1,
-    "fn": 2,
+    "err": 1,
+    "label": 96.2,
+    "missed": 0,
+    "extra": 0,
+    "fn": 1,
     "fp": 0,
     "rows_ok": 2,
     "rows": 2
@@ -248,11 +248,11 @@
     "rows": 12
   },
   "real Data13.1": {
-    "err": 3,
-    "label": 98.1,
-    "missed": 2,
+    "err": 0,
+    "label": 98.0,
+    "missed": 0,
     "extra": 0,
-    "fn": 1,
+    "fn": 0,
     "fp": 0,
     "rows_ok": 2,
     "rows": 2
@@ -268,9 +268,9 @@
     "rows": 12
   },
   "real Data4.1": {
-    "err": 1,
+    "err": 0,
     "label": 100.0,
-    "missed": 1,
+    "missed": 0,
     "extra": 0,
     "fn": 0,
     "fp": 0,
@@ -288,11 +288,11 @@
     "rows": 12
   },
   "real Data5.1": {
-    "err": 4,
-    "label": 98.0,
-    "missed": 3,
+    "err": 0,
+    "label": 97.2,
+    "missed": 0,
     "extra": 0,
-    "fn": 1,
+    "fn": 0,
     "fp": 0,
     "rows_ok": 2,
     "rows": 2
@@ -308,11 +308,11 @@
     "rows": 12
   },
   "real Data6.1": {
-    "err": 5,
-    "label": 99.5,
-    "missed": 3,
+    "err": 0,
+    "label": 99.3,
+    "missed": 0,
     "extra": 0,
-    "fn": 2,
+    "fn": 0,
     "fp": 0,
     "rows_ok": 2,
     "rows": 2
@@ -324,13 +324,13 @@
     "extra": 0,
     "fn": 0,
     "fp": 0,
-    "rows_ok": 12,
-    "rows": 13
+    "rows_ok": 11,
+    "rows": 12
   },
   "real Data7.1": {
-    "err": 1,
+    "err": 0,
     "label": 100.0,
-    "missed": 1,
+    "missed": 0,
     "extra": 0,
     "fn": 0,
     "fp": 0,
@@ -368,11 +368,11 @@
     "rows": 12
   },
   "real Data9.1": {
-    "err": 5,
-    "label": 100.0,
-    "missed": 3,
+    "err": 1,
+    "label": 99.8,
+    "missed": 0,
     "extra": 0,
-    "fn": 2,
+    "fn": 1,
     "fp": 0,
     "rows_ok": 2,
     "rows": 2
